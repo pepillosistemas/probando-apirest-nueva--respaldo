@@ -1,0 +1,1691 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TU COMPRA PRACTICA - Suite Logística 360</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
+    <!-- Chart.js para Módulo de Dirección -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: { 400: '#00f0b5', 500: '#00d69f', 600: '#00a379' },
+                        dark: { bg: '#0b0f19', card: '#131b2c', border: '#1e293b' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { background-color: #0b0f19; color: #f8fafc; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+        .scanner-active { border-color: #00f0b5; box-shadow: 0 0 15px rgba(0, 240, 181, 0.3); }
+        .tab-active { background-color: #00d69f; color: #020617; }
+        .tab-inactive { background-color: #131b2c; color: #94a3b8; border: 1px solid #1e293b; }
+        .module-btn-active { background-color: #00f0b5; color: #0b0f19; font-weight: 900; }
+        .module-btn-inactive { background-color: #1e293b; color: #94a3b8; }
+        @keyframes pulse-red {
+            0%, 100% { background-color: rgba(225, 29, 72, 0.2); border-color: #f43f5e; }
+            50% { background-color: rgba(225, 29, 72, 0.5); border-color: #fb7185; }
+        }
+        .alert-duplicate-pulse { animation: pulse-red 1s infinite; }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- 1. ENCABEZADO SUPERIOR MINIMALISTA -->
+    <header class="bg-dark-card border-b border-dark-border px-3 py-2 flex justify-between items-center shadow-lg shrink-0">
+        <div class="flex items-center space-x-3">
+            <button onclick="toggleSidebar()" class="text-white hover:text-brand-400 text-xl p-1">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+            <div class="flex flex-col">
+                <span class="font-black text-brand-400 text-xs leading-none truncate max-w-[120px] sm:max-w-[180px]" id="headerUsuarioTop">Cargando...</span>
+                <span class="font-bold text-slate-400 mono text-[10px] mt-0.5" id="headerFolioTop">FOL-0000</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- SIDEBAR (MENÚ DESPLEGABLE TIPO GOOGLE) -->
+    <div id="sidebarMenu" class="fixed inset-0 bg-black/80 hidden z-50 transition-opacity">
+        <div class="w-64 bg-dark-card h-full border-r border-dark-border flex flex-col shadow-2xl transform -translate-x-full transition-transform duration-300" id="sidebarPanel">
+            <div class="p-4 border-b border-dark-border flex justify-between items-center">
+                <span class="font-black text-white text-lg">MENÚ</span>
+                <button onclick="toggleSidebar()" class="text-slate-400 hover:text-white text-xl p-1"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 flex flex-col space-y-4 flex-1">
+                <!-- Info actual -->
+                <div class="bg-dark-bg p-3 rounded-xl border border-dark-border">
+                    <span class="text-[10px] text-slate-400 font-bold block mb-1">Operador Activo</span>
+                    <span class="font-black text-brand-400 text-sm block mb-2" id="headerUsuario">Cargando...</span>
+                    <span class="text-[10px] text-slate-400 font-bold block mb-1">Folio Activo</span>
+                    <span class="font-black text-white mono text-sm block" id="headerFolio">FOL-0000</span>
+                </div>
+                <!-- Botones de módulo -->
+                <div class="flex flex-col space-y-2">
+                    <span class="text-[10px] text-slate-400 font-bold uppercase mb-1">Módulos Logísticos</span>
+                    <button onclick="switchModule('SURTIDOR'); toggleSidebar();" id="modBtnSurtidor" class="module-btn-active px-3.5 py-3 rounded-lg text-xs transition flex items-center space-x-3">
+                        <i class="fa-solid fa-people-carry-box text-base"></i><span>Surtidor 360</span>
+                    </button>
+                    <button onclick="switchModule('AUDITORIA'); toggleSidebar();" id="modBtnAuditoria" class="module-btn-inactive px-3.5 py-3 rounded-lg text-xs transition flex items-center justify-between">
+                        <div class="flex items-center space-x-3"><i class="fa-solid fa-clipboard-check text-amber-400 text-base"></i><span>Auditoría</span></div>
+                        <span class="bg-rose-500 text-white text-[10px] px-2 py-0.5 rounded-full font-black" id="badgeAuditoriaCount">0</span>
+                    </button>
+                    <button onclick="switchModule('DIRECCION'); toggleSidebar();" id="modBtnDireccion" class="module-btn-inactive px-3.5 py-3 rounded-lg text-xs transition flex items-center space-x-3">
+                        <i class="fa-solid fa-chart-line text-cyan-400 text-base"></i><span>Dirección</span>
+                    </button>
+                </div>
+            </div>
+            <div class="p-4 border-t border-dark-border bg-slate-900">
+                <button onclick="toggleModal('configModal'); toggleSidebar();" class="w-full flex items-center justify-center space-x-2 text-slate-300 hover:text-white p-3 rounded-lg bg-slate-800 border border-slate-700 transition">
+                    <i class="fa-solid fa-gear"></i><span class="text-xs font-bold">Configuración</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MÓDULO 1: SURTIDOR 360 (VISTA COMPACTA 2 PASOS)                           -->
+    <!-- ========================================================================= -->
+    <div id="viewSurtidor" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+        
+        <!-- Navegación de Sub-pestañas Surtidor (Botones Compactos) -->
+        <nav class="p-1.5 bg-dark-bg shrink-0">
+            <div class="grid grid-cols-4 gap-1 max-w-3xl mx-auto">
+                <button onclick="switchTab('Surtido')" id="btnSurtido" class="tab-active rounded py-1.5 px-1 text-[9px] font-black transition-all shadow flex flex-col items-center">
+                    <i class="fa-solid fa-cart-shopping text-sm mb-0.5"></i> PEDIDO
+                </button>
+                <button onclick="switchTab('ProdSurtidos')" id="btnProdSurtidos" class="tab-inactive rounded py-1.5 px-1 text-[9px] font-black transition-all hover:bg-slate-800 flex flex-col items-center">
+                    <i class="fa-solid fa-check-double text-sm mb-0.5"></i> SURTIDOS
+                </button>
+                <button onclick="switchTab('Incidencias')" id="btnIncidencias" class="tab-inactive rounded py-1.5 px-1 text-[9px] font-black transition-all hover:bg-slate-800 flex flex-col items-center">
+                    <i class="fa-solid fa-triangle-exclamation text-sm mb-0.5"></i> INCIDENCIAS
+                </button>
+                <button onclick="switchTab('Break')" id="btnBreak" class="tab-inactive rounded py-1.5 px-1 text-[9px] font-black transition-all hover:bg-slate-800 text-amber-500 flex flex-col items-center">
+                    <i class="fa-solid fa-mug-hot text-sm mb-0.5"></i> BREAK
+                </button>
+            </div>
+        </nav>
+
+        <main class="flex-1 overflow-hidden relative p-1.5 max-w-3xl mx-auto w-full flex flex-col min-h-0 gap-1.5">
+            
+            <!-- PESTAÑA: SURTIDO (COMPACTA) -->
+            <section id="tabSurtido" class="h-full flex flex-col gap-1.5 min-h-0">
+                
+                <!-- Cronómetro Minimalista (Sin letras) -->
+                <div class="bg-dark-card border border-dark-border rounded-lg py-1.5 flex justify-center items-center shadow shrink-0">
+                    <div class="text-3xl font-black mono text-emerald-400 tracking-wider" id="timerDisplay">00:00:00</div>
+                </div>
+
+                <!-- Contenedor Principal Unificado -->
+                <div class="flex-1 flex flex-col gap-1.5 min-h-0">
+                    
+                    <!-- Tarjeta de Producto Limpia (Sin código visible) -->
+                    <div class="bg-dark-card border-2 border-brand-500/50 rounded-xl p-3 shadow-lg flex flex-col justify-center text-center relative shrink-0">
+                        <div class="text-6xl font-black mono text-brand-400 tracking-wider mb-2 select-none" id="infoUbicacion" oncopy="return false;" onselectstart="return false;" oncontextmenu="return false;">--</div>
+                        <p class="text-sm font-bold text-white leading-snug line-clamp-2 px-2" id="infoDesc">Selecciona un producto</p>
+                        <div class="mt-3 mx-auto bg-slate-900 border border-dark-border rounded-xl py-3 px-8 flex justify-center items-end shadow-inner">
+                            <span class="text-6xl font-black text-white leading-none" id="infoCantidad">0</span>
+                            <span class="text-sm font-bold text-slate-400 ml-2 mb-1.5">PZAS</span>
+                        </div>
+                    </div>
+
+                    <!-- Escáner Directo de 2 pasos -->
+                    <div class="bg-dark-card border border-dark-border rounded-xl p-3 shadow-lg flex flex-col shrink-0 justify-center">
+                        <div class="space-y-3">
+                            <div class="relative">
+                                <span class="absolute left-3 top-4 text-xs font-bold text-slate-500">1. UBICACIÓN:</span>
+                                <input type="text" id="scanUbicacion" onkeypress="handleScanUbicacion(event)" class="w-full bg-dark-bg border-2 border-slate-700 rounded-lg pl-28 pr-3 py-3.5 text-white font-mono text-lg focus:outline-none focus:border-amber-400 transition" autocomplete="off">
+                            </div>
+                            <div class="relative">
+                                <span class="absolute left-3 top-4 text-xs font-bold text-slate-500">2. CÓDIGO:</span>
+                                <input type="text" id="scanCodigo" onkeypress="handleScanCodigo(event)" class="w-full bg-dark-bg border-2 border-slate-700 rounded-lg pl-28 pr-3 py-3.5 text-white font-mono text-lg focus:outline-none opacity-50 bg-slate-900 cursor-not-allowed" disabled autocomplete="off">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botones de Acción Múltiples (Reubicación + Incidencias) -->
+                    <div class="bg-dark-card border border-dark-border rounded-xl p-2 shadow-lg grid grid-cols-3 gap-2 shrink-0">
+                        <button onclick="solicitarCambioUbicacion()" class="flex-1 bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/40 text-amber-400 font-bold rounded-lg text-[10px] py-2.5 transition flex flex-col items-center justify-center text-center leading-tight">
+                            <i class="fa-solid fa-map-location-dot text-lg mb-1"></i>Cambiar<br>Ubic.
+                        </button>
+                        <button onclick="marcarIncidencia('NO_SURTIDO')" class="flex-1 bg-rose-600/20 hover:bg-rose-600/40 border border-rose-500/40 text-rose-400 font-bold rounded-lg text-[10px] py-2.5 transition flex flex-col items-center justify-center text-center leading-tight">
+                            <i class="fa-solid fa-xmark text-lg mb-1"></i>No<br>Encontrado
+                        </button>
+                        <button onclick="marcarIncidencia('ENTARIMADO')" class="flex-1 bg-cyan-600/20 hover:bg-cyan-600/40 border border-cyan-500/40 text-cyan-400 font-bold rounded-lg text-[10px] py-2.5 transition flex flex-col items-center justify-center text-center leading-tight">
+                            <i class="fa-solid fa-pallet text-lg mb-1"></i>Entarimado
+                        </button>
+                    </div>
+
+                </div>
+            </section>
+
+            <!-- PESTAÑA: PRODUCTOS SURTIDOS -->
+            <section id="tabProdSurtidos" class="hidden h-full flex flex-col bg-dark-card border border-dark-border rounded-xl overflow-hidden shadow-lg">
+                <div class="p-2 border-b border-dark-border bg-slate-900 flex justify-between items-center">
+                    <h2 class="text-xs font-black text-white"><i class="fa-solid fa-check-double text-emerald-400 mr-2"></i> SURTIDOS</h2>
+                    <span id="badgeProdSurtidos" class="text-[10px] text-slate-400">0</span>
+                </div>
+                <div class="flex-1 overflow-y-auto p-1">
+                    <table class="w-full text-left text-[10px]">
+                        <tbody id="tablaSurtidos" class="divide-y divide-dark-border/50"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- PESTAÑA: INCIDENCIAS -->
+            <section id="tabIncidencias" class="hidden h-full flex flex-col bg-dark-card border border-dark-border rounded-xl overflow-hidden shadow-lg">
+                <div class="p-2 border-b border-dark-border bg-slate-900 flex justify-between items-center">
+                    <h2 class="text-xs font-black text-white"><i class="fa-solid fa-triangle-exclamation text-amber-400 mr-2"></i> FALLAS</h2>
+                    <span id="badgeIncidencias" class="text-[10px] text-slate-400">0</span>
+                </div>
+                <div class="flex-1 overflow-y-auto p-1">
+                    <table class="w-full text-left text-[10px]">
+                        <tbody id="tablaIncidencias" class="divide-y divide-dark-border/50"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- PESTAÑA: BREAKS -->
+            <section id="tabBreak" class="hidden h-full flex flex-col justify-center items-center">
+                <div class="bg-dark-card border border-dark-border rounded-xl p-4 max-w-xs w-full shadow-2xl text-center">
+                    <i class="fa-solid fa-mug-hot text-3xl text-amber-500 mb-2"></i>
+                    <h2 class="text-lg font-black text-white mb-4">Descansos</h2>
+                    <button onclick="requestBreak('BANO')" class="w-full bg-dark-bg border border-slate-700 hover:border-cyan-500 text-white font-bold py-2 rounded-lg mb-2 text-xs">
+                        Baño (5 min) <span id="statusBano" class="ml-2 text-[10px] text-slate-400">0/3</span>
+                    </button>
+                    <button onclick="requestBreak('COMIDA')" class="w-full bg-dark-bg border border-slate-700 hover:border-amber-500 text-white font-bold py-2 rounded-lg text-xs">
+                        Comida (30 min) <span id="statusComida" class="ml-2 text-[10px] text-slate-400">0/1</span>
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MÓDULO 2: AUDITORÍA (VERIFICACIÓN FÍSICA & DETENCIÓN DE CRONÓMETRO)       -->
+    <!-- ========================================================================= -->
+    <div id="viewAuditoria" class="hidden flex-1 flex flex-col min-h-0 overflow-hidden p-4 max-w-6xl mx-auto w-full">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 h-full min-h-0">
+            <!-- Columna 1: Lista de Pedidos Surtidos Esperando Auditoría -->
+            <div class="bg-dark-card border border-dark-border rounded-2xl p-4 flex flex-col shadow-xl min-h-0">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-sm font-black text-white uppercase flex items-center">
+                        <i class="fa-solid fa-boxes-stacked text-amber-400 mr-2"></i> Pedidos por Auditar
+                    </h3>
+                    <span class="text-xs bg-amber-500/20 text-amber-400 font-black px-2 py-0.5 rounded font-mono" id="lblPedidosPorAuditar">0</span>
+                </div>
+                <div class="flex-1 overflow-y-auto space-y-2 pr-1" id="listaPedidosAuditoria">
+                    <!-- Dinámico -->
+                </div>
+            </div>
+
+            <!-- Columna 2 & 3: Consola de Verificación del Auditor -->
+            <div class="md:col-span-2 bg-dark-card border border-dark-border rounded-2xl p-5 flex flex-col shadow-xl min-h-0 space-y-4">
+                <!-- Encabezado Auditoría Activa -->
+                <div class="flex justify-between items-center border-b border-dark-border pb-3 shrink-0">
+                    <div>
+                        <span class="text-[10px] text-slate-400 uppercase font-bold">Folio Seleccionado:</span>
+                        <h2 class="text-xl font-black text-white mono" id="auditoriaFolioActivo">FOL-0000</h2>
+                        <span class="text-xs text-brand-400 font-bold" id="auditoriaSurtidorNombre">Surtidor: ---</span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold">Tiempo de Surtido Registrado:</span>
+                        <div class="text-2xl font-black mono text-emerald-400" id="auditoriaTiempoCongelado">00:00:00</div>
+                    </div>
+                </div>
+
+                <!-- Input Escaneo Auditor -->
+                <div class="bg-dark-bg p-3 rounded-xl border border-dark-border shrink-0 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <label class="block text-xs font-bold text-slate-300"><i class="fa-solid fa-barcode text-brand-400 mr-1"></i> Escaneo y Validación Auditor</label>
+                        <span class="text-[10px] text-slate-400 font-bold" id="lblProgresoAuditoriaTexto">0/0 Renglones Auditados</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
+                        <div class="md:col-span-6 relative">
+                            <span class="absolute left-2.5 top-2.5 text-[9px] font-bold text-slate-500">1. CÓDIGO/CLAVE:</span>
+                            <input type="text" id="inputScanAuditor" onkeypress="handleScanAuditorCode(event)" placeholder="Escanea producto..." class="w-full bg-dark-card border-2 border-slate-700 rounded-xl pl-28 pr-2 py-2 text-white font-mono text-xs focus:outline-none focus:border-brand-500">
+                        </div>
+                        <div class="md:col-span-4 relative">
+                            <span class="absolute left-2.5 top-2.5 text-[9px] font-bold text-slate-500">2. CANT. RECIBIDA:</span>
+                            <input type="number" id="inputCantAuditor" min="1" onkeypress="handleConfirmAuditorCant(event)" placeholder="Confirmar..." class="w-full bg-dark-card border-2 border-slate-700 rounded-xl pl-28 pr-2 py-2 text-white font-mono text-xs focus:outline-none focus:border-amber-400 opacity-50 bg-slate-900 cursor-not-allowed" disabled>
+                        </div>
+                        <div class="md:col-span-2 flex items-center">
+                            <button onclick="ejecutarLecturaAuditor()" id="btnValidarAuditor" class="w-full bg-brand-500 hover:bg-brand-400 text-slate-900 font-black py-2 px-3 rounded-xl text-xs transition flex items-center justify-center space-x-1">
+                                <i class="fa-solid fa-check-double"></i>
+                                <span>Validar</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Banner de Alerta Auditoría -->
+                    <div id="alertaDuplicadoAuditoria" class="hidden alert-duplicate-pulse text-rose-200 p-2.5 rounded-xl text-xs font-bold items-center justify-between border">
+                        <span id="txtAlertaAuditoria"><i class="fa-solid fa-triangle-exclamation text-rose-400 mr-2 text-base"></i> ¡ALERTA!: La cantidad capturada difiere de lo solicitado.</span>
+                    </div>
+                </div>
+
+                <!-- Tabla de Detalle Auditoría -->
+                <div class="flex-1 overflow-y-auto border border-dark-border rounded-xl">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-dark-border">
+                            <tr>
+                                <th class="p-2.5">Código</th>
+                                <th class="p-2.5">Descripción</th>
+                                <th class="p-2.5 text-center">Req.</th>
+                                <th class="p-2.5 text-center">Auditado</th>
+                                <th class="p-2.5 text-center">Estatus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaDetalleAuditoria" class="divide-y divide-dark-border/50"></tbody>
+                    </table>
+                </div>
+
+                <!-- Botón Acción Final Auditoría (Detener Reloj + Liberar) -->
+                <div class="pt-2 flex justify-between items-center shrink-0">
+                    <div class="text-xs text-slate-400">
+                        * Al aprobar el pedido, se congela el tiempo del surtidor y se permite la carga al camión.
+                    </div>
+                    <button onclick="intentarCargarCamionEmbarque()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-6 py-3 rounded-xl text-xs transition flex items-center space-x-2 shadow-lg">
+                        <i class="fa-solid fa-truck-ramp-box text-base"></i>
+                        <span>Aprobar Pedido y Detener Reloj Oficial</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- MÓDULO 3: DIRECCIÓN (KPIs, GENERADOR DE PEDIDOS AUTO & RANKING)           -->
+    <!-- ========================================================================= -->
+    <div id="viewDireccion" class="hidden flex-1 flex flex-col min-h-0 overflow-y-auto p-4 max-w-6xl mx-auto w-full space-y-5">
+        <!-- 1. Fila de KPIs Principales -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="bg-dark-card border border-dark-border p-4 rounded-2xl flex items-center justify-between shadow-lg">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Tiempo Prom. por Renglón</span>
+                    <span class="text-2xl font-black text-brand-400 mono" id="kpiTiempoPromedio">42s</span>
+                </div>
+                <i class="fa-solid fa-bolt-lightning text-2xl text-brand-400/40"></i>
+            </div>
+            <div class="bg-dark-card border border-dark-border p-4 rounded-2xl flex items-center justify-between shadow-lg">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Surtidor Estrella Hoy</span>
+                    <span class="text-lg font-black text-white truncate block max-w-[150px]" id="kpiMejorSurtidor">Juan Pérez</span>
+                </div>
+                <i class="fa-solid fa-trophy text-2xl text-amber-400/40"></i>
+            </div>
+            <div class="bg-dark-card border border-dark-border p-4 rounded-2xl flex items-center justify-between shadow-lg">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Pedidos Completados</span>
+                    <span class="text-2xl font-black text-emerald-400 mono" id="kpiPedidosCompletados">14</span>
+                </div>
+                <i class="fa-solid fa-circle-check text-2xl text-emerald-400/40"></i>
+            </div>
+            <div class="bg-dark-card border border-dark-border p-4 rounded-2xl flex items-center justify-between shadow-lg">
+                <div>
+                    <span class="text-[10px] text-slate-400 font-bold uppercase block">Tasa de Incidencias</span>
+                    <span class="text-2xl font-black text-rose-400 mono" id="kpiIncidencias">2.4%</span>
+                </div>
+                <i class="fa-solid fa-triangle-exclamation text-2xl text-rose-400/40"></i>
+            </div>
+        </div>
+
+        <!-- 2. Generador Automático de Pedidos por Existencia en Sucursales -->
+        <div class="bg-dark-card border border-dark-border rounded-2xl p-5 shadow-xl space-y-3">
+            <div class="flex justify-between items-center border-b border-dark-border pb-3">
+                <div>
+                    <h3 class="text-sm font-black text-white uppercase"><i class="fa-solid fa-robot text-cyan-400 mr-2"></i> Generación Automática de Pedidos por Reabastecimiento</h3>
+                    <p class="text-xs text-slate-400">Analiza las existencias actuales por tienda (TCP, SK TAL, SK SIS, SK HGO, etc.) y crea la orden de surtido al instante.</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1">Sucursal Destino:</label>
+                    <select id="autoSucursalSelect" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-bold">
+                        <option value="SK TAL">SK TAL - Tala</option>
+                        <option value="SK SIS">SK SIS - San Isidro</option>
+                        <option value="SK HGO">SK HGO - Hidalgo</option>
+                        <option value="AB SMA">AB SMA - San Miguel</option>
+                        <option value="SK SMI">SK SMI - San Miguel 2</option>
+                        <option value="SK SSB">SK SSB - San Bartolo</option>
+                        <option value="SK JRZ">SK JRZ - Juárez</option>
+                        <option value="SK CUA">SK CUA - Cuauhtémoc</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1">Algoritmo de Reabastecimiento:</label>
+                    <select id="autoAlgoritmoSelect" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-bold">
+                        <option value="MIN_MAX">Mínimos y Máximos Sugeridos (Normal)</option>
+                        <option value="ALTA_VENTA">Priorizar Productos Top Venta</option>
+                        <option value="STOCK_ZERO">Reponer Todo el Stock en Cero</option>
+                    </select>
+                </div>
+                <div class="flex items-end">
+                    <button onclick="iniciarGeneracionPedido()" class="w-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black py-2.5 px-4 rounded-xl text-xs transition shadow-lg flex items-center justify-center space-x-2">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                        <span>Generar Pre-Pedido</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2.1 Barra de Progreso (Oculta por defecto) -->
+            <div id="progresoGeneracion" class="hidden flex-col space-y-1 mt-4 border-t border-dark-border pt-4">
+                <div class="flex justify-between items-center text-[10px] font-bold text-cyan-400 uppercase">
+                    <span id="txtEstadoGeneracion">Analizando existencias y calculando máximos...</span>
+                    <span id="lblPorcentajeGeneracion">0%</span>
+                </div>
+                <div class="w-full bg-slate-800 rounded-full h-2 overflow-hidden border border-slate-700">
+                    <div id="barraProgresoGeneracion" class="bg-cyan-500 h-2 rounded-full transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- 2.2 Previsualización del Pedido (Oculta por defecto) -->
+            <div id="previewPedidoContainer" class="hidden mt-4 border border-cyan-500/40 rounded-xl overflow-hidden shadow-lg">
+                <div class="bg-cyan-900/30 p-2.5 flex justify-between items-center border-b border-cyan-500/40 shrink-0">
+                    <h4 class="text-xs font-black text-white uppercase"><i class="fa-solid fa-eye text-cyan-400 mr-1"></i> Previsualización: <span id="lblPreviewFolio" class="text-cyan-400 mono"></span></h4>
+                    <span class="text-[10px] text-slate-400 font-bold" id="lblPreviewTotal">0 Artículos</span>
+                </div>
+                <div class="max-h-48 overflow-y-auto bg-dark-bg p-2">
+                    <table class="w-full text-left text-xs">
+                        <thead class="text-slate-400 uppercase font-bold border-b border-dark-border">
+                            <tr>
+                                <th class="pb-1 pl-1">Código / Ubicación</th>
+                                <th class="pb-1">Descripción</th>
+                                <th class="pb-1 text-center">Cant.</th>
+                                <th class="pb-1 text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaPreviewPedido" class="divide-y divide-dark-border/50">
+                            <!-- Dinámico -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-2.5 bg-dark-card border-t border-cyan-500/40 flex justify-between items-center shrink-0">
+                    <button onclick="cancelarPreviewPedido()" class="px-4 py-2 rounded-xl text-xs font-bold border border-rose-500/50 text-rose-400 hover:bg-rose-500/10 transition">
+                        <i class="fa-solid fa-trash mr-1"></i> Descartar
+                    </button>
+                    <div class="flex space-x-2">
+                        <button onclick="toggleModal('modalConfigDispercion')" class="px-3 py-2 rounded-xl text-xs font-bold border border-slate-600 text-slate-300 hover:text-white hover:border-cyan-400 hover:bg-cyan-900/20 transition" title="Opciones de Dispersión (Orden/Ubicación)">
+                            <i class="fa-solid fa-gear text-sm"></i>
+                        </button>
+                        <button onclick="confirmarDispercionPedido()" class="px-4 py-2 rounded-xl text-xs font-black bg-cyan-500 text-slate-900 hover:bg-cyan-400 transition shadow-lg flex items-center space-x-1">
+                            <i class="fa-solid fa-paper-plane mr-1"></i> <span>Dispersar a Surtidores</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. Tabla Ranking de Surtidores por Tiempo Promedio -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Tabla Eficiencia -->
+            <div class="bg-dark-card border border-dark-border rounded-2xl p-5 shadow-xl flex flex-col">
+                <h3 class="text-sm font-black text-white uppercase mb-3"><i class="fa-solid fa-ranking-star text-amber-400 mr-2"></i> Ranking de Surtidores (Eficiencia & Tiempos)</h3>
+                <div class="flex-1 overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900 text-slate-400 uppercase font-bold border-b border-dark-border">
+                            <tr>
+                                <th class="p-2">Pos</th>
+                                <th class="p-2">Surtidor</th>
+                                <th class="p-2 text-center">Pedidos</th>
+                                <th class="p-2 text-center">Promedio / Item</th>
+                                <th class="p-2 text-center">Estatus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaRankingSurtidores" class="divide-y divide-dark-border/50">
+                            <!-- Dinámico -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Reporte de Incidencias e Impresión -->
+            <div class="bg-dark-card border border-dark-border rounded-2xl p-5 shadow-xl flex flex-col">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-sm font-black text-white uppercase"><i class="fa-solid fa-file-invoice text-rose-400 mr-2"></i> Reporte Global de Incidencias</h3>
+                    <button onclick="exportarIncidenciasReporte()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-1.5 rounded-lg text-xs border border-slate-700">
+                        <i class="fa-solid fa-print mr-1"></i> Exportar
+                    </button>
+                </div>
+                <div class="flex-1 overflow-y-auto max-h-[250px]">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-900 text-slate-400 uppercase font-bold border-b border-dark-border">
+                            <tr>
+                                <th class="p-2">Folio</th>
+                                <th class="p-2">Código</th>
+                                <th class="p-2">Surtidor</th>
+                                <th class="p-2 text-center">Tipo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaReporteIncidencias" class="divide-y divide-dark-border/50">
+                            <!-- Dinámico -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL INICIAR BREAK (NUEVO) -->
+    <div id="modalScanBreakStart" class="fixed inset-0 bg-black/90 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border-2 border-amber-500 w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center relative">
+            <button onclick="cancelBreakStart()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <i class="fa-solid fa-id-badge text-5xl text-amber-500 mb-4"></i>
+            <h3 class="text-xl font-black text-white uppercase mb-2" id="lblBreakStartTitle">INICIAR BREAK</h3>
+            <p class="text-xs text-slate-300 mb-4">Escanea el código de tu gafete para pausar el surtido e iniciar el descanso.</p>
+            <input type="text" id="inputStartBreakScan" onkeypress="handleStartBreakScan(event)" class="w-full bg-dark-bg border border-dark-border rounded-xl p-3 text-center text-white font-mono mb-4 focus:outline-none focus:border-amber-500" placeholder="Escanea aquí..." autocomplete="off">
+        </div>
+    </div>
+
+    <!-- OVERLAY DE BREAK ACTIVO -->
+    <div id="activeBreakOverlay" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md hidden flex-col items-center justify-center z-50 p-4">
+        <h2 class="text-3xl font-black text-white uppercase tracking-wider mb-2" id="breakTitle">EN DESCANSO</h2>
+        <p class="text-slate-400 mb-8 font-medium text-center">El cronómetro de surtido está pausado.<br>Escanea tu gafete nuevamente para reanudar.</p>
+        <div class="text-7xl font-black mono text-brand-400 tracking-widest mb-10" id="breakTimerDisplay">00:00</div>
+        <input type="text" id="scanBreakEnd" onkeypress="handleScanBreakEnd(event)" class="w-full max-w-sm bg-dark-bg border border-brand-500 rounded-xl p-4 text-center text-white font-mono text-xl focus:outline-none shadow-[0_0_15px_rgba(0,240,181,0.3)]" placeholder="Escanea código para volver..." autocomplete="off">
+    </div>
+
+    <!-- MODAL INICIO DE BREAK -->
+    <div id="breakStartModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border-2 border-amber-500 w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center relative">
+            <button onclick="cancelBreakRequest()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <i class="fa-solid fa-id-badge text-5xl text-amber-500 mb-4"></i>
+            <h3 class="text-xl font-black text-white uppercase mb-2">Autorizar Descanso</h3>
+            <p class="text-xs text-slate-300 mb-4">Escanea tu gafete de operador para iniciar tu descanso de <span id="breakStartTypeStr" class="font-bold text-amber-400"></span>.</p>
+            <input type="text" id="scanBreakStart" onkeypress="handleScanBreakStart(event)" class="w-full bg-dark-bg border-2 border-amber-500 rounded-xl p-3 text-center text-white font-mono text-lg focus:outline-none shadow-[0_0_15px_rgba(245,158,11,0.3)]" placeholder="Escanea código..." autocomplete="off">
+        </div>
+    </div>
+
+    <!-- MODAL DE BLOQUEO DE EMBARQUE / AUDITORÍA INCOMPLETA -->
+    <div id="embarqueBloqueadoModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border-2 border-rose-500 w-full max-w-md rounded-2xl p-6 shadow-2xl text-center">
+            <i class="fa-solid fa-hand-halting text-5xl text-rose-500 mb-4"></i>
+            <h3 class="text-xl font-black text-white uppercase mb-2">⛔ EMBARQUE BLOQUEADO</h3>
+            <p class="text-xs text-slate-300 mb-6 leading-relaxed" id="textoBloqueoEmbarque">
+                Existen renglones sin auditar o pendientes de confirmación física. El sistema no permite generar el manifiesto hasta que Auditoría termine la verificación al 100%.
+            </p>
+            <button onclick="toggleModal('embarqueBloqueadoModal')" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-black py-3 rounded-xl transition">Entendido</button>
+        </div>
+    </div>
+
+    <!-- MODAL OPCIONES DE DISPERSIÓN (ENGRANE) -->
+    <div id="modalConfigDispercion" class="fixed inset-0 bg-black/85 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border border-cyan-500/50 w-full max-w-md rounded-2xl p-6 shadow-2xl relative">
+            <button onclick="toggleModal('modalConfigDispercion')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="text-base font-black text-white mb-4 border-b border-dark-border pb-2 uppercase"><i class="fa-solid fa-sliders text-cyan-400 mr-2"></i> Configuración de Dispersión</h3>
+            
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1">Orden de la Ruta de Surtido</label>
+                    <select id="configDispercionOrden" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-bold focus:border-cyan-400 focus:outline-none">
+                        <option value="UBICACION_ASC">Ruta Óptima (Orden Alfabético por Ubicación Pasillo)</option>
+                        <option value="PESO_DESC">Por Peso/Volumen (Más pesados primero)</option>
+                        <option value="DEFAULT">Sin ordenar (Como se generó)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 mb-1">Asignación de Surtidor</label>
+                    <select id="configDispercionAsignacion" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-bold focus:border-cyan-400 focus:outline-none">
+                        <option value="LIBRE">Cola Libre (Cualquier surtidor puede tomarlo)</option>
+                        <option value="BALANCEADO">Asignación Balanceada Automática</option>
+                    </select>
+                </div>
+                
+                <div class="bg-cyan-900/20 border border-cyan-500/20 p-3 rounded-xl mt-2">
+                    <p class="text-[10px] text-cyan-300 font-bold leading-relaxed">
+                        <i class="fa-solid fa-circle-info mr-1"></i> Estos criterios modificarán cómo se presenta la lista de recolección en las terminales de los surtidores, optimizando sus tiempos de traslado en piso.
+                    </p>
+                </div>
+
+                <button onclick="toggleModal('modalConfigDispercion')" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-black py-2.5 rounded-xl transition text-xs shadow-lg">Guardar Preferencias</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIGURACIÓN Y PERSONAL (ALTA Y BAJA DE SURTIDORES Y AUDITORES) -->
+    <div id="configModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border border-dark-border w-full max-w-lg rounded-2xl p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+            <button onclick="toggleModal('configModal')" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <h3 class="text-base font-black text-white mb-4 border-b border-dark-border pb-2 uppercase">Gestión de Personal y Pedidos</h3>
+            
+            <div class="space-y-4">
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1">Folio Activo</label>
+                        <select id="configFolio" onchange="changeConfigFolio()" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-mono"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 mb-1">Surtidor Activo</label>
+                        <select id="configSurtidor" onchange="changeConfigSurtidor()" class="w-full bg-dark-bg border border-dark-border rounded-xl p-2.5 text-xs text-white font-bold"></select>
+                    </div>
+                </div>
+
+                <!-- Alta y Baja de Surtidores -->
+                <div class="bg-dark-bg p-3 rounded-xl border border-dark-border space-y-2">
+                    <span class="text-xs font-bold text-brand-400 block"><i class="fa-solid fa-user-plus mr-1"></i> Administración de Surtidores</span>
+                    <div class="flex space-x-2">
+                        <input type="text" id="newSurtidorName" placeholder="Nombre completo del surtidor..." class="flex-1 bg-dark-card border border-dark-border rounded-lg p-2 text-xs text-white">
+                        <button onclick="agregarSurtidor()" class="bg-brand-500 text-slate-900 font-bold px-3 py-2 rounded-lg text-xs">Agregar</button>
+                    </div>
+                    <div class="mt-2 max-h-24 overflow-y-auto space-y-1" id="listaSurtidoresGestion"></div>
+                </div>
+
+                <!-- Alta y Baja de Auditores -->
+                <div class="bg-dark-bg p-3 rounded-xl border border-dark-border space-y-2">
+                    <span class="text-xs font-bold text-amber-400 block"><i class="fa-solid fa-user-shield mr-1"></i> Administración de Auditores</span>
+                    <div class="flex space-x-2">
+                        <input type="text" id="newAuditorName" placeholder="Nombre completo del auditor..." class="flex-1 bg-dark-card border border-dark-border rounded-lg p-2 text-xs text-white">
+                        <button onclick="agregarAuditor()" class="bg-amber-500 text-slate-900 font-bold px-3 py-2 rounded-lg text-xs">Agregar</button>
+                    </div>
+                    <div class="mt-2 max-h-24 overflow-y-auto space-y-1" id="listaAuditoresGestion"></div>
+                </div>
+
+                <button onclick="toggleModal('configModal')" class="w-full mt-2 bg-slate-800 hover:bg-slate-700 text-white font-bold py-2.5 rounded-xl transition text-xs">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONTRASEÑA (RESTRICCIÓN DE ACCESO) -->
+    <div id="passwordModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center z-50 p-4">
+        <div class="bg-dark-card border-2 border-amber-500 w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center relative">
+            <button onclick="cancelPassword()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-xl"><i class="fa-solid fa-xmark"></i></button>
+            <i class="fa-solid fa-lock text-5xl text-amber-500 mb-4"></i>
+            <h3 class="text-xl font-black text-white uppercase mb-2">Acceso Restringido</h3>
+            <p class="text-xs text-slate-300 mb-4">Ingresa la contraseña de administrador para acceder a este módulo.</p>
+            <input type="password" id="adminPasswordInput" onkeypress="if(event.key==='Enter') verifyPassword()" class="w-full bg-dark-bg border border-dark-border rounded-xl p-3 text-center text-white font-black tracking-widest mb-4 focus:outline-none focus:border-brand-500 text-2xl" placeholder="****">
+            <button onclick="verifyPassword()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-black py-3 rounded-xl transition">Desbloquear</button>
+        </div>
+    </div>
+
+    <!-- TOASTS DE NOTIFICACIÓN -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>
+
+    <script>
+        // --- ESTADO GLOBAL INTEGRADO ---
+        let productosData = [
+            { clave: "7506306249288", desc: "AC.SAVILE 700ML ACEITE ARGAN", ubicacion: "K23-1", cantSolicitada: 12, cantAuditoria: 0, folio: "FOL-2026-001", estatus: "EN_PROCESO" },
+            { clave: "7506306225732", desc: "AC.SAVILE 700ML ALMENDRAS VITAMINA E", ubicacion: "K23-2", cantSolicitada: 24, cantAuditoria: 0, folio: "FOL-2026-001", estatus: "EN_PROCESO" },
+            { clave: "7506306249295", desc: "AC.SAVILE 700ML BIOTINA", ubicacion: "K23-3", cantSolicitada: 6, cantAuditoria: 0, folio: "FOL-2026-001", estatus: "EN_PROCESO" },
+            { clave: "7500435253314", desc: "AC.PANTENE 950ML JAZMIN", ubicacion: "B02-4", cantSolicitada: 5, cantAuditoria: 0, folio: "FOL-2026-001", estatus: "EN_PROCESO" },
+            { clave: "7506306251977", desc: "AC.SAVILE 700ML CELULAS MADRE", ubicacion: "K24-1", cantSolicitada: 12, cantAuditoria: 0, folio: "FOL-2026-002", estatus: "EN_PROCESO" }
+        ];
+
+        let surtidores = JSON.parse(localStorage.getItem('TCP_SURTIDORES')) || ["Juan Pérez", "María López"];
+        let auditores = JSON.parse(localStorage.getItem('TCP_AUDITORES')) || ["Carlos Ruiz (Auditor)", "Ana Torres (Auditora)"];
+        let breakUsage = JSON.parse(localStorage.getItem('TCP_BREAKS_' + new Date().toLocaleDateString())) || { bano: 0, comida: 0 };
+        
+        let appState = {
+            role: 'SURTIDOR', // 'SURTIDOR', 'AUDITORIA', 'DIRECCION'
+            folio: "FOL-2026-001",
+            auditoriaFolio: "FOL-2026-001",
+            surtidor: surtidores[0] || "Surtidor General",
+            auditor: auditores[0] || "Auditor General",
+            currentItem: null,
+            scanStep: 'UBICACION',
+            timerStartMs: 0
+        };
+
+        let mainTimerInterval = null;
+        let mainTimerMs = 0;
+        let isMainTimerRunning = false;
+        let breakTimerInterval = null;
+        let breakSecondsLeft = 0;
+        let currentBreakSeconds = 0;
+        let pendingBreakType = null;
+        let auditorTempItem = null;
+        
+        // Variables para Control de Acceso
+        let targetModuleToSwitch = null;
+        const ADMIN_PASSWORD = "1234";
+
+        // Variables para Generación Automática
+        let pedidoTemp = [];
+        let folioTempGenerado = "";
+
+        // --- INICIALIZACIÓN ---
+        window.onload = () => {
+            initClock();
+            renderFoliosConfig();
+            renderSurtidoresConfig();
+            renderAuditoresConfig();
+            aplicarConfiguracion();
+            actualizarTableros();
+            actualizarBotonesBreak();
+            renderAuditoriaPedidosList();
+            renderRankingSurtidores();
+        };
+
+        function toggleSidebar() {
+            const menu = document.getElementById('sidebarMenu');
+            const panel = document.getElementById('sidebarPanel');
+            if (menu.classList.contains('hidden')) {
+                menu.classList.remove('hidden');
+                setTimeout(() => panel.classList.remove('-translate-x-full'), 10);
+            } else {
+                panel.classList.add('-translate-x-full');
+                setTimeout(() => menu.classList.add('hidden'), 300);
+            }
+        }
+
+        function initClock() {
+            setInterval(() => {
+                const timeStr = new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+                const el = document.getElementById('headerClockMini');
+                if (el) el.textContent = timeStr;
+            }, 1000);
+        }
+
+        // --- CONTROL DEL MENÚ LATERAL MÓVIL ---
+        function toggleMobileMenu() {
+            const overlay = document.getElementById('mobileMenuOverlay');
+            const menu = document.getElementById('mobileMenu');
+            if (menu.classList.contains('-translate-x-full')) {
+                overlay.classList.remove('hidden');
+                menu.classList.remove('-translate-x-full');
+            } else {
+                overlay.classList.add('hidden');
+                menu.classList.add('-translate-x-full');
+            }
+        }
+
+        // --- CAMBIO DE MÓDULO SUPERIOR (CON RESTRICCIÓN DE ACCESO) ---
+        function switchModule(roleName) {
+            if (appState.role === roleName) return;
+
+            // Restringir acceso a Auditoría y Dirección
+            if (roleName === 'AUDITORIA' || roleName === 'DIRECCION') {
+                targetModuleToSwitch = roleName;
+                const pwdInput = document.getElementById('adminPasswordInput');
+                if (pwdInput) pwdInput.value = '';
+                toggleModal('passwordModal');
+                setTimeout(() => { if(pwdInput) pwdInput.focus(); }, 100);
+                return;
+            }
+
+            executeSwitchModule(roleName);
+        }
+
+        function verifyPassword() {
+            const pwd = document.getElementById('adminPasswordInput').value;
+            if (pwd === ADMIN_PASSWORD) {
+                toggleModal('passwordModal');
+                executeSwitchModule(targetModuleToSwitch);
+                targetModuleToSwitch = null;
+                showToast("Acceso concedido", "success");
+            } else {
+                playBeep(300, 0.3);
+                showToast("Contraseña incorrecta", "error");
+                document.getElementById('adminPasswordInput').value = '';
+            }
+        }
+
+        function cancelPassword() {
+            toggleModal('passwordModal');
+            targetModuleToSwitch = null;
+        }
+
+        function executeSwitchModule(roleName) {
+            appState.role = roleName;
+            ['Surtidor', 'Auditoria', 'Direccion'].forEach(m => {
+                const view = document.getElementById('view' + m);
+                const btn = document.getElementById('modBtn' + m);
+                if (view) view.classList.add('hidden');
+                if (btn) {
+                    btn.classList.remove('module-btn-active');
+                    btn.classList.add('module-btn-inactive');
+                }
+            });
+
+            const titleEl = document.getElementById('mobileActiveModuleName');
+
+            if (roleName === 'SURTIDOR') {
+                document.getElementById('viewSurtidor').classList.remove('hidden');
+                document.getElementById('modBtnSurtidor').classList.add('module-btn-active');
+                if (titleEl) titleEl.textContent = 'SURTIDOR 360';
+            } else if (roleName === 'AUDITORIA') {
+                document.getElementById('viewAuditoria').classList.remove('hidden');
+                document.getElementById('modBtnAuditoria').classList.add('module-btn-active');
+                if (titleEl) titleEl.textContent = 'AUDITORÍA DE PEDIDOS';
+                renderAuditoriaPedidosList();
+                seleccionarFolioAuditoria(appState.auditoriaFolio || appState.folio);
+            } else if (roleName === 'DIRECCION') {
+                document.getElementById('viewDireccion').classList.remove('hidden');
+                document.getElementById('modBtnDireccion').classList.add('module-btn-active');
+                if (titleEl) titleEl.textContent = 'DIRECCIÓN';
+                renderRankingSurtidores();
+            }
+
+            // Ocultar el menú móvil si estaba abierto
+            const menu = document.getElementById('mobileMenu');
+            if (menu && !menu.classList.contains('-translate-x-full')) {
+                toggleMobileMenu();
+            }
+        }
+
+        // --- SUB-TABS SURTIDOR ---
+        function switchTab(tabName) {
+            ['Surtido', 'ProdSurtidos', 'Incidencias', 'Break'].forEach(name => {
+                const el = document.getElementById('tab' + name);
+                const btn = document.getElementById('btn' + name);
+                if (el) el.classList.add('hidden');
+                if (btn) {
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('tab-inactive');
+                }
+            });
+            const targetTab = document.getElementById('tab' + tabName);
+            const activeBtn = document.getElementById('btn' + tabName);
+            if (targetTab) targetTab.classList.remove('hidden');
+            if (activeBtn) {
+                activeBtn.classList.remove('tab-inactive');
+                activeBtn.classList.add('tab-active');
+            }
+        }
+
+        function aplicarConfiguracion() {
+            if (document.getElementById('headerFolio')) document.getElementById('headerFolio').textContent = appState.folio;
+            if (document.getElementById('headerUsuario')) document.getElementById('headerUsuario').textContent = appState.surtidor;
+            if (document.getElementById('headerFolioTop')) document.getElementById('headerFolioTop').textContent = appState.folio;
+            if (document.getElementById('headerUsuarioTop')) document.getElementById('headerUsuarioTop').textContent = appState.surtidor;
+            if (document.getElementById('lblFolioSurtidos')) document.getElementById('lblFolioSurtidos').textContent = appState.folio;
+            
+            const pendientes = productosData.filter(p => p.folio === appState.folio && p.estatus === 'EN_PROCESO');
+            if (pendientes.length > 0 && !appState.currentItem) {
+                cargarItemEnPantalla(pendientes[0]);
+            } else if (pendientes.length === 0) {
+                limpiarPantallaSurtido();
+            }
+        }
+
+        function cargarItemEnPantalla(item) {
+            appState.currentItem = item;
+            if (document.getElementById('infoUbicacion')) document.getElementById('infoUbicacion').textContent = item.ubicacion;
+            if (document.getElementById('infoDesc')) document.getElementById('infoDesc').textContent = item.desc;
+            if (document.getElementById('infoCantidad')) document.getElementById('infoCantidad').textContent = item.cantSolicitada;
+
+            appState.scanStep = 'UBICACION';
+            const inpUbi = document.getElementById('scanUbicacion');
+            const inpCod = document.getElementById('scanCodigo');
+            
+            if (inpUbi) {
+                inpUbi.value = '';
+                inpUbi.disabled = false;
+                inpUbi.classList.add('scanner-active');
+                inpUbi.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-slate-900');
+                setTimeout(() => inpUbi.focus(), 100);
+            }
+            if (inpCod) {
+                inpCod.value = '';
+                inpCod.disabled = true;
+                inpCod.classList.remove('scanner-active', 'border-amber-400');
+                inpCod.classList.add('opacity-50', 'cursor-not-allowed', 'bg-slate-900');
+            }
+        }
+
+        function limpiarPantallaSurtido() {
+            appState.currentItem = null;
+            if (document.getElementById('infoUbicacion')) document.getElementById('infoUbicacion').textContent = "--";
+            if (document.getElementById('infoDesc')) document.getElementById('infoDesc').textContent = "Pedido Completado o Sin Renglones";
+            if (document.getElementById('infoCantidad')) document.getElementById('infoCantidad').textContent = "0";
+            
+            if (document.getElementById('scanUbicacion')) document.getElementById('scanUbicacion').disabled = true;
+            if (document.getElementById('scanCodigo')) document.getElementById('scanCodigo').disabled = true;
+        }
+
+        // --- NUEVA FUNCIÓN: CAMBIAR UBICACIÓN ---
+        function solicitarNuevaUbicacion() {
+            if (!appState.currentItem) return;
+            showToast("Escanea el código de barras de la NUEVA UBICACIÓN.", "warning");
+            
+            const inpUbi = document.getElementById('scanUbicacion');
+            if (inpUbi) {
+                inpUbi.disabled = false;
+                inpUbi.value = '';
+                inpUbi.focus();
+                // Efecto visual para indicar que estamos en modo edición de ubicación
+                inpUbi.classList.remove('border-slate-700');
+                inpUbi.classList.add('border-amber-500', 'scanner-active');
+            }
+        }
+
+        function handleScanUbicacion(e) {
+            if (e.key === 'Enter') {
+                const scannedUbi = e.target.value.trim().toUpperCase();
+                if (!scannedUbi) return;
+                if (!isMainTimerRunning) startTimer();
+
+                if (appState.currentItem) {
+                    // Validar si la ubicación escaneada es distinta a la original de la lista
+                    if (scannedUbi !== appState.currentItem.ubicacion) {
+                        appState.currentItem.ubicacionReal = scannedUbi;
+                        if(document.getElementById('infoUbicacion')) {
+                             document.getElementById('infoUbicacion').textContent = scannedUbi;
+                        }
+                        showToast(`Ubicación actualizada a: ${scannedUbi}`, "warning");
+                    } else {
+                        showToast(`Ubicación confirmada: ${scannedUbi}`);
+                    }
+                }
+
+                e.target.classList.remove('scanner-active', 'border-amber-500');
+                e.target.disabled = true;
+                e.target.classList.add('opacity-50', 'bg-slate-900');
+
+                const inpCod = document.getElementById('scanCodigo');
+                if (inpCod) {
+                    inpCod.disabled = false;
+                    inpCod.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-slate-900');
+                    inpCod.classList.add('scanner-active', 'border-amber-400');
+                    inpCod.focus();
+                }
+            }
+        }
+
+        function handleScanCodigo(e) {
+            if (e.key === 'Enter') {
+                const scannedCode = e.target.value.trim();
+                if (!scannedCode || !appState.currentItem) return;
+
+                if (scannedCode === appState.currentItem.clave) {
+                    playBeep(1200);
+                    
+                    // Auto-confirmar cantidad requerida
+                    appState.currentItem.cantSurtidaReal = appState.currentItem.cantSolicitada;
+                    appState.currentItem.estatus = 'SURTIDO';
+                    appState.currentItem.surtidorReal = appState.surtidor;
+                    
+                    showToast(`Surtido Confirmado (${appState.currentItem.cantSurtidaReal} pcs)`, "success");
+                    
+                    const inpCod = document.getElementById('scanCodigo');
+                    if(inpCod) inpCod.value = ''; // clean input
+                    
+                    siguienteProducto();
+                } else {
+                    playBeep(300);
+                    showToast(`Código incorrecto. Esperado: ${appState.currentItem.clave}`, "error");
+                    e.target.value = '';
+                }
+            }
+        }
+
+        function solicitarCambioUbicacion() {
+            if (!appState.currentItem) {
+                showToast("No hay producto activo.", "warning");
+                return;
+            }
+            const nuevaUbicacion = prompt("Ingresa o escanea la NUEVA ubicación del producto:");
+            if (nuevaUbicacion && nuevaUbicacion.trim() !== "") {
+                appState.currentItem.ubicacionReal = nuevaUbicacion.trim().toUpperCase();
+                
+                if (document.getElementById('infoUbicacion')) {
+                     document.getElementById('infoUbicacion').textContent = appState.currentItem.ubicacionReal;
+                }
+                showToast(`Ubicación actualizada a: ${appState.currentItem.ubicacionReal}`, "success");
+                
+                // Focus the scanned location automatically so they can proceed to scan code
+                const inpUbi = document.getElementById('scanUbicacion');
+                if (inpUbi) {
+                    inpUbi.disabled = false;
+                    inpUbi.value = appState.currentItem.ubicacionReal;
+                    handleScanUbicacion({ key: 'Enter', target: inpUbi }); 
+                }
+            }
+        }
+
+        function marcarIncidencia(tipo) {
+            if (!appState.currentItem) return;
+            appState.currentItem.estatus = tipo;
+            appState.currentItem.surtidorReal = appState.surtidor;
+            showToast(`Renglón marcado como ${tipo}`, "warning");
+            siguienteProducto();
+        }
+
+        function siguienteProducto() {
+            actualizarTableros();
+            const pendientes = productosData.filter(p => p.folio === appState.folio && p.estatus === 'EN_PROCESO');
+            if (pendientes.length > 0) {
+                cargarItemEnPantalla(pendientes[0]);
+            } else {
+                limpiarPantallaSurtido();
+                showToast("¡Pedido completado por surtidor! Pasa a zona de Auditoría.", "success");
+                renderAuditoriaPedidosList();
+            }
+        }
+
+        // --- CRONÓMETRO GLOBAL ---
+        function startTimer() {
+            if (isMainTimerRunning) return;
+            isMainTimerRunning = true;
+            const start = Date.now() - mainTimerMs;
+            mainTimerInterval = setInterval(() => {
+                mainTimerMs = Date.now() - start;
+                updateTimerUI(mainTimerMs, 'timerDisplay');
+            }, 100);
+        }
+
+        function pauseTimer() {
+            isMainTimerRunning = false;
+            clearInterval(mainTimerInterval);
+        }
+
+        function updateTimerUI(ms, elementId) {
+            const totalSecs = Math.floor(ms / 1000);
+            const hrs = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
+            const mins = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+            const secs = String(totalSecs % 60).padStart(2, '0');
+            if (document.getElementById(elementId)) document.getElementById(elementId).textContent = `${hrs}:${mins}:${secs}`;
+        }
+
+        // --- TABLEROS Y TABLAS SURTIDOR ---
+        function actualizarTableros() {
+            const items = productosData.filter(p => p.folio === appState.folio);
+            const pendientes = items.filter(p => p.estatus === 'EN_PROCESO');
+            const surtidos = items.filter(p => p.estatus === 'SURTIDO');
+            const incidencias = items.filter(p => p.estatus === 'NO_SURTIDO' || p.estatus === 'ENTARIMADO');
+
+            if (document.getElementById('badgeProdSurtidos')) document.getElementById('badgeProdSurtidos').textContent = surtidos.length;
+            if (document.getElementById('badgeIncidencias')) document.getElementById('badgeIncidencias').textContent = incidencias.length;
+
+            const tbSurtidos = document.getElementById('tablaSurtidos');
+            if (tbSurtidos) {
+                tbSurtidos.innerHTML = '';
+                surtidos.forEach(p => {
+                    tbSurtidos.innerHTML += `
+                        <tr>
+                            <td class="py-2 text-slate-300 text-[10px]">${p.desc}</td>
+                            <td class="py-2 text-right font-mono text-emerald-400 font-bold">${p.cantSurtidaReal} PZ</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            const tbIncidencias = document.getElementById('tablaIncidencias');
+            if (tbIncidencias) {
+                tbIncidencias.innerHTML = '';
+                incidencias.forEach(p => {
+                    tbIncidencias.innerHTML += `
+                        <tr>
+                            <td class="py-2 text-slate-300 text-[10px]">${p.desc}</td>
+                            <td class="py-2 text-right text-amber-400 font-bold">${p.estatus}</td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        // --- MÓDULO 2: AUDITORÍA ---
+        function renderAuditoriaPedidosList() {
+            const listEl = document.getElementById('listaPedidosAuditoria');
+            if (!listEl) return;
+            listEl.innerHTML = '';
+
+            const foliosMap = {};
+            productosData.forEach(p => {
+                if (!foliosMap[p.folio]) {
+                    foliosMap[p.folio] = { folio: p.folio, items: [], surtidoCount: 0, totalCount: 0, surtidor: p.surtidorReal || 'Sin asignar' };
+                }
+                foliosMap[p.folio].items.push(p);
+                foliosMap[p.folio].totalCount++;
+                if (p.estatus === 'SURTIDO' || p.estatus === 'AUDITADO' || p.estatus === 'COMPLETADO') {
+                    foliosMap[p.folio].surtidoCount++;
+                }
+            });
+
+            const foliosList = Object.values(foliosMap);
+            const countBadge = document.getElementById('lblPedidosPorAuditar');
+            if (countBadge) countBadge.textContent = foliosList.length;
+
+            foliosList.forEach(item => {
+                const isSelected = item.folio === (appState.auditoriaFolio || appState.folio);
+                const card = document.createElement('div');
+                card.className = `p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-amber-500/20 border-amber-500/60 shadow-lg shadow-amber-900/20' : 'bg-dark-bg border-dark-border hover:border-slate-500'}`;
+                card.onclick = () => seleccionarFolioAuditoria(item.folio);
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-start mb-2">
+                        <div>
+                            <span class="font-mono font-black text-white text-xs block">${item.folio}</span>
+                            <span class="text-[11px] text-slate-300 font-bold mt-1 block"><i class="fa-solid fa-user text-amber-400 mr-1.5"></i>${item.surtidor}</span>
+                        </div>
+                        <div class="flex flex-col items-end">
+                            <span class="text-[11px] px-2 py-1 rounded font-black ${item.surtidoCount === item.totalCount ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'} flex items-center">
+                                <i class="fa-solid fa-list-check mr-1.5"></i>${item.surtidoCount} / ${item.totalCount}
+                            </span>
+                            <span class="text-[8.5px] text-slate-400 font-bold mt-1 uppercase tracking-wider">Renglones</span>
+                        </div>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+        }
+
+        function seleccionarFolioAuditoria(folio) {
+            appState.auditoriaFolio = folio;
+            const folEl = document.getElementById('auditoriaFolioActivo');
+            if (folEl) folEl.textContent = folio;
+
+            const sampleItem = productosData.find(p => p.folio === folio && p.surtidorReal);
+            const surtidorNombre = sampleItem ? sampleItem.surtidorReal : appState.surtidor;
+            const surtEl = document.getElementById('auditoriaSurtidorNombre');
+            if (surtEl) surtEl.textContent = `Surtidor: ${surtidorNombre}`;
+
+            const timeEl = document.getElementById('auditoriaTiempoCongelado');
+            if (timeEl) timeEl.textContent = document.getElementById('timerDisplay')?.textContent || '00:00:00';
+
+            renderAuditoriaPedidosList();
+            renderTablaDetalleAuditoria();
+            hideDuplicateBanner();
+
+            const inpScan = document.getElementById('inputScanAuditor');
+            if (inpScan) {
+                inpScan.value = '';
+                inpScan.focus();
+            }
+        }
+
+        function renderTablaDetalleAuditoria() {
+            const activeFolio = appState.auditoriaFolio || appState.folio;
+            const items = productosData.filter(p => p.folio === activeFolio);
+            const tbody = document.getElementById('tablaDetalleAuditoria');
+            const lblProgreso = document.getElementById('lblProgresoAuditoriaTexto');
+
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            let auditadosCount = 0;
+
+            items.forEach(p => {
+                const auditadoVal = p.cantAuditoria || 0;
+                const reqVal = p.cantSolicitada || 0;
+                let badgeStatus = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-400">Pendiente</span>';
+
+                if (auditadoVal >= reqVal && reqVal > 0) {
+                    badgeStatus = '<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-400"><i class="fa-solid fa-check mr-1"></i>Auditado</span>';
+                    auditadosCount++;
+                } else if (auditadoVal > 0) {
+                    badgeStatus = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-400">Incompleto (${auditadoVal}/${reqVal})</span>`;
+                }
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-800/40 transition">
+                        <td class="p-2.5 font-mono font-bold text-brand-400">${p.clave}</td>
+                        <td class="p-2.5 text-slate-300 font-medium">${p.desc}</td>
+                        <td class="p-2.5 text-center font-bold text-white">${reqVal}</td>
+                        <td class="p-2.5 text-center font-bold text-cyan-400">${auditadoVal}</td>
+                        <td class="p-2.5 text-center">${badgeStatus}</td>
+                    </tr>
+                `;
+            });
+
+            if (lblProgreso) {
+                lblProgreso.textContent = `${auditadosCount}/${items.length} Renglones Auditados`;
+            }
+        }
+
+        function handleScanAuditorCode(e) {
+            if (e.key === 'Enter') {
+                const code = e.target.value.trim();
+                if (!code) return;
+                const activeFolio = appState.auditoriaFolio || appState.folio;
+                const item = productosData.find(p => p.folio === activeFolio && (p.clave === code || p.ubicacion === code));
+
+                if (!item) {
+                    triggerDuplicateAlert(`¡ERROR!: El código ${code} no existe en el folio ${activeFolio}`);
+                    e.target.value = '';
+                    return;
+                }
+
+                if ((item.cantAuditoria || 0) >= item.cantSolicitada) {
+                    triggerDuplicateAlert(`¡ALERTA!: El producto ${item.clave} ya ha sido auditado por completo.`);
+                    e.target.value = '';
+                    return;
+                }
+
+                hideDuplicateBanner();
+                auditorTempItem = item;
+
+                const inpCant = document.getElementById('inputCantAuditor');
+                if (inpCant) {
+                    inpCant.disabled = false;
+                    inpCant.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-slate-900');
+                    inpCant.value = item.cantSolicitada - (item.cantAuditoria || 0);
+                    inpCant.focus();
+                    inpCant.select();
+                }
+            }
+        }
+
+        function handleConfirmAuditorCant(e) {
+            if (e.key === 'Enter') {
+                ejecutarLecturaAuditor();
+            }
+        }
+
+        function ejecutarLecturaAuditor() {
+            const inpCode = document.getElementById('inputScanAuditor');
+            const inpCant = document.getElementById('inputCantAuditor');
+            
+            if (!auditorTempItem) {
+                if (inpCode && inpCode.value.trim()) {
+                    const activeFolio = appState.auditoriaFolio || appState.folio;
+                    auditorTempItem = productosData.find(p => p.folio === activeFolio && p.clave === inpCode.value.trim());
+                }
+            }
+
+            if (!auditorTempItem) {
+                showToast("Escanea o selecciona un producto primero", "warning");
+                return;
+            }
+
+            const cantEscrita = parseInt(inpCant ? inpCant.value : 0);
+            if (isNaN(cantEscrita) || cantEscrita <= 0) {
+                showToast("Ingresa una cantidad válida mayor a 0", "error");
+                return;
+            }
+
+            const cantRequerida = auditorTempItem.cantSolicitada;
+            const yaAuditado = auditorTempItem.cantAuditoria || 0;
+            const nuevoTotal = yaAuditado + cantEscrita;
+
+            if (nuevoTotal > cantRequerida) {
+                triggerDuplicateAlert(`¡ALERTA DISCREPANCIA!: Se intentaron registrar ${nuevoTotal} pcs (Requerido: ${cantRequerida}). ¡Supera la cantidad!`);
+                return;
+            }
+
+            auditorTempItem.cantAuditoria = nuevoTotal;
+            if (nuevoTotal === cantRequerida) {
+                auditorTempItem.estatus = 'AUDITADO';
+            }
+
+            playBeep(1100, 0.15);
+            showToast(`Auditadas ${cantEscrita} pcs para ${auditorTempItem.clave}`, "success");
+            hideDuplicateBanner();
+
+            auditorTempItem = null;
+            if (inpCode) { inpCode.value = ''; inpCode.focus(); }
+            if (inpCant) {
+                inpCant.value = '';
+                inpCant.disabled = true;
+                inpCant.classList.add('opacity-50', 'cursor-not-allowed', 'bg-slate-900');
+            }
+
+            renderTablaDetalleAuditoria();
+            renderAuditoriaPedidosList();
+        }
+
+        function triggerDuplicateAlert(msg) {
+            playBeep(300, 0.4);
+            const alertBox = document.getElementById('alertaDuplicadoAuditoria');
+            const txtEl = document.getElementById('txtAlertaAuditoria');
+            if (txtEl) txtEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-rose-400 mr-2 text-base"></i> ${msg}`;
+            if (alertBox) {
+                alertBox.classList.remove('hidden');
+                alertBox.classList.add('flex');
+            }
+        }
+
+        function hideDuplicateBanner() {
+            const alertBox = document.getElementById('alertaDuplicadoAuditoria');
+            if (alertBox) {
+                alertBox.classList.add('hidden');
+                alertBox.classList.remove('flex');
+            }
+        }
+
+        function intentarCargarCamionEmbarque() {
+            const activeFolio = appState.auditoriaFolio || appState.folio;
+            const items = productosData.filter(p => p.folio === activeFolio);
+            const pendAuditoria = items.filter(p => (p.cantAuditoria || 0) < p.cantSolicitada);
+
+            if (pendAuditoria.length > 0) {
+                const txtBloqueo = document.getElementById('textoBloqueoEmbarque');
+                if (txtBloqueo) {
+                    txtBloqueo.textContent = `Atención: El folio ${activeFolio} tiene ${pendAuditoria.length} renglón(es) sin auditar por completo. No se puede liberar la carga al camión ni detener el reloj hasta estar al 100%.`;
+                }
+                toggleModal('embarqueBloqueadoModal');
+                playBeep(250, 0.5);
+            } else {
+                pauseTimer();
+                playBeep(1200, 0.3);
+                showToast(`¡Folio ${activeFolio} aprobado al 100%! Reloj de surtido detenido oficialmente.`, "success");
+                generateEmbarqueManifestCSV(activeFolio);
+            }
+        }
+
+        function generateEmbarqueManifestCSV(folio) {
+            const items = productosData.filter(p => p.folio === folio);
+            let csv = "FOLIO,CLAVE,DESCRIPCION,UBICACION,CANT_SOLICITADA,CANT_AUDITADA,SURTIDOR,ESTATUS\n";
+            items.forEach(p => {
+                csv += `"${p.folio}","${p.clave}","${p.desc.replace(/"/g, '""')}","${p.ubicacionReal || p.ubicacion}",${p.cantSolicitada},${p.cantAuditoria || 0},"${p.surtidorReal || appState.surtidor}","APROBADO"\n`;
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute('download', `Manifiesto_Embarque_${folio}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // --- MÓDULO 3: DIRECCIÓN Y ANÁLISIS ---
+        function iniciarGeneracionPedido() {
+            const suc = document.getElementById('autoSucursalSelect').value;
+            folioTempGenerado = `FOL-2026-00${productosData.length + 1}`;
+            
+            document.getElementById('previewPedidoContainer').classList.add('hidden');
+            
+            const progresoDiv = document.getElementById('progresoGeneracion');
+            const barra = document.getElementById('barraProgresoGeneracion');
+            const lblPorc = document.getElementById('lblPorcentajeGeneracion');
+            
+            progresoDiv.classList.remove('hidden');
+            progresoDiv.classList.add('flex');
+            barra.style.width = '0%';
+            lblPorc.textContent = '0%';
+            
+            let progreso = 0;
+            const intervalo = setInterval(() => {
+                progreso += Math.floor(Math.random() * 15) + 5;
+                if (progreso > 100) progreso = 100;
+                
+                barra.style.width = progreso + '%';
+                lblPorc.textContent = progreso + '%';
+                
+                if (progreso === 100) {
+                    clearInterval(intervalo);
+                    setTimeout(() => {
+                        progresoDiv.classList.add('hidden');
+                        progresoDiv.classList.remove('flex');
+                        generarDatosMockPrePedido(suc, folioTempGenerado);
+                        mostrarPreviewPedido();
+                    }, 500);
+                }
+            }, 200);
+        }
+
+        function generarDatosMockPrePedido(sucursal, folio) {
+            pedidoTemp = [
+                { idTemp: Date.now()+1, clave: "7506306249318", desc: `AC.SAVILE 700ML COLAGENO (${sucursal})`, ubicacion: "K23-1", cantSolicitada: 12, cantAuditoria: 0, folio: folio, estatus: "EN_PROCESO" },
+                { idTemp: Date.now()+2, clave: "7500435253321", desc: `AC.PANTENE 950ML RESTAURACION (${sucursal})`, ubicacion: "B02-6", cantSolicitada: 24, cantAuditoria: 0, folio: folio, estatus: "EN_PROCESO" },
+                { idTemp: Date.now()+3, clave: "7506306251991", desc: `AC.SAVILE 700ML KERATINA (${sucursal})`, ubicacion: "K24-2", cantSolicitada: 6, cantAuditoria: 0, folio: folio, estatus: "EN_PROCESO" }
+            ];
+        }
+
+        function mostrarPreviewPedido() {
+            const container = document.getElementById('previewPedidoContainer');
+            const tabla = document.getElementById('tablaPreviewPedido');
+            const lblFolio = document.getElementById('lblPreviewFolio');
+            const lblTotal = document.getElementById('lblPreviewTotal');
+            
+            lblFolio.textContent = folioTempGenerado;
+            lblTotal.textContent = `${pedidoTemp.length} Artículos Calculados`;
+            
+            tabla.innerHTML = '';
+            
+            if (pedidoTemp.length === 0) {
+                tabla.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-500 font-bold">No hay artículos en la lista</td></tr>`;
+            } else {
+                pedidoTemp.forEach((p, index) => {
+                    tabla.innerHTML += `
+                        <tr class="hover:bg-slate-800/50 transition">
+                            <td class="p-2">
+                                <span class="block font-mono text-cyan-400 font-bold">${p.clave}</span>
+                                <span class="text-[9px] bg-slate-800 px-1 py-0.5 rounded text-slate-400"><i class="fa-solid fa-location-dot"></i> ${p.ubicacion}</span>
+                            </td>
+                            <td class="p-2 text-slate-300 max-w-[120px] truncate" title="${p.desc}">${p.desc}</td>
+                            <td class="p-2 text-center text-white font-bold">${p.cantSolicitada}</td>
+                            <td class="p-2 text-center">
+                                <button onclick="eliminarArticuloPreview(${index})" class="text-rose-500 hover:text-rose-400 p-1.5 rounded-lg hover:bg-rose-500/10 transition" title="Eliminar del pedido">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                });
+            }
+            
+            container.classList.remove('hidden');
+        }
+
+        function eliminarArticuloPreview(index) {
+            pedidoTemp.splice(index, 1);
+            mostrarPreviewPedido();
+            playBeep(300, 0.1);
+        }
+
+        function cancelarPreviewPedido() {
+            pedidoTemp = [];
+            document.getElementById('previewPedidoContainer').classList.add('hidden');
+            showToast("Generación de pedido cancelada.", "info");
+        }
+
+        function confirmarDispercionPedido() {
+            if (pedidoTemp.length === 0) {
+                showToast("El pedido está vacío. Cancela la operación.", "error");
+                return;
+            }
+
+            const criterioOrden = document.getElementById('configDispercionOrden').value;
+            if (criterioOrden === 'UBICACION_ASC') {
+                pedidoTemp.sort((a, b) => a.ubicacion.localeCompare(b.ubicacion));
+            }
+
+            const pedidoFinal = pedidoTemp.map(p => {
+                delete p.idTemp;
+                return p;
+            });
+            
+            productosData.push(...pedidoFinal);
+            
+            document.getElementById('previewPedidoContainer').classList.add('hidden');
+            pedidoTemp = [];
+            
+            renderFoliosConfig();
+            
+            playBeep(1000, 0.2);
+            showToast(`¡Folio ${folioTempGenerado} dispersado exitosamente a terminales!`, "success");
+        }
+
+        function renderRankingSurtidores() {
+            const tb = document.getElementById('tablaRankingSurtidores');
+            if (!tb) return;
+            tb.innerHTML = `
+                <tr>
+                    <td class="p-2 font-bold text-amber-400">#1</td>
+                    <td class="p-2 font-bold text-white">Juan Pérez</td>
+                    <td class="p-2 text-center mono">8</td>
+                    <td class="p-2 text-center mono text-emerald-400">38s / item</td>
+                    <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[9px] bg-emerald-500/20 text-emerald-400 font-bold">Excelente</span></td>
+                </tr>
+                <tr>
+                    <td class="p-2 font-bold text-slate-400">#2</td>
+                    <td class="p-2 font-bold text-white">María López</td>
+                    <td class="p-2 text-center mono">6</td>
+                    <td class="p-2 text-center mono text-cyan-400">46s / item</td>
+                    <td class="p-2 text-center"><span class="px-2 py-0.5 rounded text-[9px] bg-cyan-500/20 text-cyan-400 font-bold">Óptimo</span></td>
+                </tr>
+            `;
+
+            const tbInc = document.getElementById('tablaReporteIncidencias');
+            if (tbInc) {
+                tbInc.innerHTML = '';
+                productosData.filter(p => p.estatus === 'NO_SURTIDO' || p.estatus === 'ENTARIMADO').forEach(p => {
+                    tbInc.innerHTML += `
+                        <tr>
+                            <td class="p-2 font-mono text-slate-300">${p.folio}</td>
+                            <td class="p-2 font-mono text-brand-400">${p.clave}</td>
+                            <td class="p-2 text-slate-300">${p.surtidorReal || 'Sin Asignar'}</td>
+                            <td class="p-2 text-center"><span class="px-2 py-0.5 text-[9px] rounded font-bold bg-rose-500/20 text-rose-300">${p.estatus}</span></td>
+                        </tr>
+                    `;
+                });
+            }
+        }
+
+        function exportarIncidenciasReporte() {
+            showToast("Generando reporte de incidencias impreso / PDF...", "info");
+        }
+
+        // --- PAUSAS Y CONFIGURACIÓN ---
+        function actualizarBotonesBreak() {
+            if (document.getElementById('statusBano')) document.getElementById('statusBano').textContent = `${breakUsage.bano}/3`;
+            if (document.getElementById('statusComida')) document.getElementById('statusComida').textContent = `${breakUsage.comida}/1`;
+        }
+
+        function requestBreak(type) {
+            if (type === 'BANO' && breakUsage.bano >= 3) { showToast("Límite de pausas de baño alcanzado.", "error"); return; }
+            if (type === 'COMIDA' && breakUsage.comida >= 1) { showToast("Límite de pausas de comida alcanzado.", "error"); return; }
+            
+            pendingBreakType = type;
+            document.getElementById('breakStartTypeStr').textContent = type === 'BANO' ? 'BAÑO' : 'COMIDA';
+            toggleModal('breakStartModal');
+            setTimeout(() => {
+                const inp = document.getElementById('scanBreakStart');
+                if (inp) { inp.value = ''; inp.focus(); }
+            }, 100);
+        }
+
+        function cancelBreakRequest() {
+            toggleModal('breakStartModal');
+            pendingBreakType = null;
+        }
+
+        function handleScanBreakStart(e) {
+            if (e.key === 'Enter') {
+                const code = e.target.value.trim();
+                if (!code) return;
+
+                toggleModal('breakStartModal');
+                if (pendingBreakType === 'BANO') {
+                    breakUsage.bano++;
+                    iniciarOverlayBreak("Salida al Baño");
+                } else if (pendingBreakType === 'COMIDA') {
+                    breakUsage.comida++;
+                    iniciarOverlayBreak("Salida a Comer");
+                }
+                
+                localStorage.setItem('TCP_BREAKS_' + new Date().toLocaleDateString(), JSON.stringify(breakUsage));
+                actualizarBotonesBreak();
+                pendingBreakType = null;
+                e.target.value = '';
+            }
+        }
+
+        function iniciarOverlayBreak(title) {
+            pauseTimer();
+            currentBreakSeconds = 0;
+            document.getElementById('breakTitle').textContent = title;
+            document.getElementById('breakTimerDisplay').textContent = "00:00";
+            
+            const overlay = document.getElementById('activeBreakOverlay');
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex');
+            
+            setTimeout(() => {
+                const endInp = document.getElementById('scanBreakEnd');
+                if (endInp) { endInp.value = ''; endInp.focus(); }
+            }, 100);
+            
+            breakTimerInterval = setInterval(() => {
+                currentBreakSeconds++;
+                const mins = String(Math.floor(currentBreakSeconds / 60)).padStart(2, '0');
+                const secs = String(currentBreakSeconds % 60).padStart(2, '0');
+                document.getElementById('breakTimerDisplay').textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function handleScanBreakEnd(e) {
+            if (e.key === 'Enter') {
+                const code = e.target.value.trim();
+                if (!code) return;
+                
+                e.target.value = '';
+                endBreakEarly();
+                showToast("Descanso finalizado. Reanudando surtido.", "success");
+            }
+        }
+
+        function endBreakEarly() {
+            clearInterval(breakTimerInterval);
+            const overlay = document.getElementById('activeBreakOverlay');
+            overlay.classList.add('hidden');
+            overlay.classList.remove('flex');
+            
+            // Auto-focus al input de ubicación si es posible
+            const inpUbi = document.getElementById('scanUbicacion');
+            if (inpUbi && !inpUbi.disabled) {
+                setTimeout(() => inpUbi.focus(), 100);
+            }
+            startTimer();
+        }
+
+        function renderFoliosConfig() {
+            const sel = document.getElementById('configFolio');
+            if (!sel) return;
+            const foliosUnicos = [...new Set(productosData.map(p => p.folio))];
+            sel.innerHTML = '';
+            foliosUnicos.forEach(f => {
+                const opt = document.createElement('option');
+                opt.value = f;
+                opt.textContent = f;
+                if (f === appState.folio) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        function renderSurtidoresConfig() {
+            const sel = document.getElementById('configSurtidor');
+            const listaGestion = document.getElementById('listaSurtidoresGestion');
+            if (sel) sel.innerHTML = '';
+            if (listaGestion) listaGestion.innerHTML = '';
+
+            surtidores.forEach((s, idx) => {
+                if (sel) {
+                    const opt = document.createElement('option');
+                    opt.value = s;
+                    opt.textContent = s;
+                    if (s === appState.surtidor) opt.selected = true;
+                    sel.appendChild(opt);
+                }
+                if (listaGestion) {
+                    listaGestion.innerHTML += `
+                        <div class="flex justify-between items-center text-xs p-1.5 bg-dark-card border border-dark-border rounded-lg">
+                            <span class="text-white font-bold">${s}</span>
+                            <button onclick="eliminarSurtidor(${idx})" class="text-rose-400 hover:text-rose-300 px-2 py-0.5"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                }
+            });
+        }
+
+        function renderAuditoresConfig() {
+            const listaGestion = document.getElementById('listaAuditoresGestion');
+            if (listaGestion) listaGestion.innerHTML = '';
+
+            auditores.forEach((a, idx) => {
+                if (listaGestion) {
+                    listaGestion.innerHTML += `
+                        <div class="flex justify-between items-center text-xs p-1.5 bg-dark-card border border-dark-border rounded-lg">
+                            <span class="text-white font-bold">${a}</span>
+                            <button onclick="eliminarAuditor(${idx})" class="text-rose-400 hover:text-rose-300 px-2 py-0.5"><i class="fa-solid fa-trash"></i></button>
+                        </div>
+                    `;
+                }
+            });
+        }
+
+        function agregarSurtidor() {
+            const nombre = document.getElementById('newSurtidorName').value.trim();
+            if (nombre) {
+                surtidores.push(nombre);
+                localStorage.setItem('TCP_SURTIDORES', JSON.stringify(surtidores));
+                document.getElementById('newSurtidorName').value = '';
+                renderSurtidoresConfig();
+                showToast("Surtidor registrado correctamente.", "success");
+            }
+        }
+
+        function eliminarSurtidor(index) {
+            surtidores.splice(index, 1);
+            localStorage.setItem('TCP_SURTIDORES', JSON.stringify(surtidores));
+            renderSurtidoresConfig();
+            showToast("Surtidor eliminado.", "info");
+        }
+
+        function agregarAuditor() {
+            const nombre = document.getElementById('newAuditorName').value.trim();
+            if (nombre) {
+                auditores.push(nombre);
+                localStorage.setItem('TCP_AUDITORES', JSON.stringify(auditores));
+                document.getElementById('newAuditorName').value = '';
+                renderAuditoresConfig();
+                showToast("Auditor registrado correctamente.", "success");
+            }
+        }
+
+        function eliminarAuditor(index) {
+            auditores.splice(index, 1);
+            localStorage.setItem('TCP_AUDITORES', JSON.stringify(auditores));
+            renderAuditoresConfig();
+            showToast("Auditor eliminado.", "info");
+        }
+
+        function changeConfigFolio() {
+            appState.folio = document.getElementById('configFolio').value;
+            appState.currentItem = null;
+            aplicarConfiguracion();
+            actualizarTableros();
+            renderAuditoriaPedidosList();
+        }
+
+        function changeConfigSurtidor() {
+            appState.surtidor = document.getElementById('configSurtidor').value;
+            aplicarConfiguracion();
+        }
+
+        function toggleModal(id) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            if (el.classList.contains('hidden')) {
+                el.classList.remove('hidden');
+                el.classList.add('flex');
+            } else {
+                el.classList.add('hidden');
+                el.classList.remove('flex');
+            }
+        }
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById('toastContainer');
+            if (!container) return;
+            const toast = document.createElement('div');
+            let colors = "bg-slate-800 border-slate-700 text-white";
+            if(type === "success") colors = "bg-emerald-950 border-emerald-500/50 text-emerald-300";
+            if(type === "error") colors = "bg-rose-950 border-rose-500/50 text-rose-300";
+            if(type === "warning") colors = "bg-amber-950 border-amber-500/50 text-amber-300";
+
+            toast.className = `p-3 rounded-xl border shadow-xl text-xs font-bold transition-all duration-300 pointer-events-auto ${colors}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function playBeep(freq = 800, duration = 0.1) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            } catch(e) {}
+        }
+    </script>
+</body>
+</html>
