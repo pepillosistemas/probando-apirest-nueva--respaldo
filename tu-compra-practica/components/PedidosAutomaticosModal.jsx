@@ -689,6 +689,8 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       clave: p.clave,
       desc: p.desc,
       ubicacion: p.ubicacion,
+      clavesAlternas: p.clavesAlternas || [],
+      presentaciones: p.presentaciones || [],
       cantSolicitada: Math.max(1, parseInt(p.cantSolicitada, 10) || 1),
       cantAuditoria: 0,
       folio: folioGenerado,

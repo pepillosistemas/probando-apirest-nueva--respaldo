@@ -92,6 +92,23 @@ export default function SurtidorView() {
   const [pendingBreakType, setPendingBreakType] = useState('');
   const endBreakInputRef = useRef(null);
 
+  // Enfocar automáticamente UBICACIÓN al iniciar sesión, al llegar un pedido o al cambiar de producto
+useEffect(() => {
+  if (
+    surtidorActual &&
+    activeTab === 'SURTIDO' &&
+    currentItem &&
+    !isBreakActive &&
+    !showBreakModal
+  ) {
+    if (!ubiDisabled) {
+      setTimeout(() => ubiInputRef.current?.focus(), 80);
+    } else if (!codDisabled) {
+      setTimeout(() => codInputRef.current?.focus(), 80);
+    }
+  }
+}, [surtidorActual, activeTab, currentItem, ubiDisabled, codDisabled, isBreakActive, showBreakModal]);
+
   // Enfocar automáticamente el input cuando sale la pantalla gigante negra
   useEffect(() => {
     if (isBreakActive && endBreakInputRef.current) endBreakInputRef.current.focus();
@@ -367,6 +384,7 @@ export default function SurtidorView() {
                         </span>
                         <input
                           id="scanUbicacionReact"
+                          ref={ubiInputRef}
                           type="text"
                           disabled={ubiDisabled || !currentItem}
                           onKeyDown={onScanUbi}
@@ -384,6 +402,7 @@ export default function SurtidorView() {
                         </span>
                         <input
                           id="scanCodigoReact"
+                          ref={codInputRef}
                           type="text"
                           disabled={codDisabled || !currentItem}
                           onKeyDown={onScanCod}

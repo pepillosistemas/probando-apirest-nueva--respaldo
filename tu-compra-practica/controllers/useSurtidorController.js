@@ -57,21 +57,62 @@ export function useSurtidorController(surtidorActivo) {
     setIsBreakActive(false); // Al desactivarlo, el useEffect reanuda el reloj principal solito
   };
 
+ const extraerClaves = (valor) => {
+    if (!valor) return [];
+    if (Array.isArray(valor)) {
+      return valor.flatMap((v) =>
+        typeof v === 'object' && v !== null
+          ? [v.clave, v.codigo, v.codigo_barras, v.codigoBarras, v.ean, v.upc].filter(Boolean)
+          : [v]
+      );
+    }
+    if (typeof valor === 'string') {
+      const texto = valor.trim();
+      if (texto.startsWith('[') || texto.startsWith('{')) {
+        try {
+          return extraerClaves(JSON.parse(texto));
+        } catch {}
+      }
+      return texto.split(/[\s,;|/]+/).filter(Boolean);
+    }
+    return [String(valor)];
+  };
+
   const handleScanUbicacion = (scannedUbicacion) => {
-    setErrorMsg(''); 
+    setErrorMsg('');
     if (!isTimerRunning) startTimer();
-    if (currentItem && scannedUbicacion.toUpperCase() === currentItem.ubicacion) return true;
-    
+    const escaneada = String(scannedUbicacion || '').trim().toUpperCase();
+    const esperada = String(currentItem?.ubicacion || '').trim().toUpperCase();
+
+    if (currentItem && escaneada === esperada) return true;
+
     setErrorMsg(`Ubicación incorrecta. Se esperaba: ${currentItem ? currentItem.ubicacion : ''}`);
     return false;
   };
 
   const handleScanCodigo = (scannedCodigo) => {
-    if (currentItem && scannedCodigo === currentItem.clave) {
-      setErrorMsg(''); 
-      const nuevosProductos = productos.map(p => {
+    const limpio = String(scannedCodigo || '').trim().toUpperCase();
+
+    const clavesPermitidas = currentItem
+      ? [
+          currentItem.clave,
+          ...extraerClaves(currentItem.clavesAlternas || currentItem.claves_alternas),
+          ...extraerClaves(currentItem.presentaciones),
+        ]
+          .filter(Boolean)
+          .map((c) => String(c).trim().toUpperCase())
+      : [];
+
+    if (currentItem && limpio && clavesPermitidas.includes(limpio)) {
+      setErrorMsg('');
+      const nuevosProductos = productos.map((p) => {
         if (p.clave === currentItem.clave && p.folio === folioActivo) {
-          return { ...p, estatus: 'SURTIDO', cantSurtidaReal: p.cantSolicitada, surtidorReal: surtidorActivo };
+          return {
+            ...p,
+            estatus: 'SURTIDO',
+            cantSurtidaReal: p.cantSolicitada,
+            surtidorReal: surtidorActivo,
+          };
         }
         return p;
       });
@@ -79,10 +120,10 @@ export function useSurtidorController(surtidorActivo) {
       setCurrentItem(null);
       return true;
     }
-    
+
     setErrorMsg(`Código incorrecto. Se esperaba: ${currentItem ? currentItem.clave : ''}`);
     return false;
-  };
+  }; 
 
   const marcarIncidencia = (tipo) => {
     setErrorMsg(''); 
