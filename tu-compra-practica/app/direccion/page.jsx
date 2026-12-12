@@ -1,22 +1,24 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import { useDireccionController } from '../../controllers/useDireccionController';
+import PedidosAutomaticosModal from '../../components/PedidosAutomaticosModal';
 
 export default function DireccionView() {
   const [isMounted, setIsMounted] = useState(false);
   const [isMonitorOpen, setIsMonitorOpen] = useState(false);
-  const [showPersonalModal, setShowPersonalModal] = useState(false); 
+  const [showPersonalModal, setShowPersonalModal] = useState(false);
+  const [showPedidosModal, setShowPedidosModal] = useState(false);
 
   const {
-    productos, pedidosCompletados, tasaIncidencias, mejorSurtidor, 
+    productos, pedidosCompletados, tasaIncidencias, mejorSurtidor,
     incidenciasTop = [], tiempoPromedio, surtidoresActivos, auditoresActivos,
-    
+
     surtidores = [], nuevoSurtidor, nuevoPinSurtidor, setNuevoSurtidor, setNuevoPinSurtidor, handleAgregarSurtidor, eliminarSurtidor,
     auditores = [], nuevoAuditor, nuevoPinAuditor, setNuevoAuditor, setNuevoPinAuditor, handleAgregarAuditor, eliminarAuditor,
     choferes = [], nuevoChofer, nuevoPinChofer, setNuevoChofer, setNuevoPinChofer, handleAgregarChofer, eliminarChofer,
-    
-    foliosActivos = [], folioSeleccionado, setFolioSeleccionado, surtidorSeleccionado, setSurtidorSeleccionado,
-    asignarPedidoASurtidor, desasignarPedido, estadoAsignaciones = []
+
+    foliosCount = 0, foliosActivos = [], folioSeleccionado, setFolioSeleccionado, surtidorSeleccionado, setSurtidorSeleccionado,
+    asignarPedidoASurtidor, desasignarPedido, dispersarPedidoAutomatico, estadoAsignaciones = []
   } = useDireccionController();
 
   useEffect(() => {
@@ -27,19 +29,38 @@ export default function DireccionView() {
 
   return (
     <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#0b0f19] font-sans text-white relative">
-      
+
+      {/* HEADER SUPERIOR */}
       <div className="bg-[#131b2c] p-3 flex justify-between items-center shrink-0 border-b border-[#1e293b] shadow-md z-10 relative">
         <div className="flex items-center space-x-2">
           <div className="bg-cyan-500/20 p-2 rounded-lg"><span className="text-xl">📊</span></div>
-          <div><h1 className="font-black text-white text-sm">PANEL DIRECCIÓN</h1><span className="text-[10px] text-cyan-400 font-bold tracking-widest uppercase">Métricas en Tiempo Real</span></div>
+          <div>
+            <h1 className="font-black text-white text-sm">PANEL DIRECCIÓN</h1>
+            <span className="text-[10px] text-cyan-400 font-bold tracking-widest uppercase">Métricas en Tiempo Real</span>
+          </div>
         </div>
-        <button onClick={() => setShowPersonalModal(true)} className="bg-slate-800 hover:bg-slate-700 text-white font-bold p-2.5 rounded-xl transition shadow flex items-center border border-slate-700">
-          <span className="text-lg mr-2">⚙️</span><span className="text-[10px] uppercase tracking-wider hidden sm:inline">Centro de Control</span>
-        </button>
+
+        <div className="flex items-center space-x-2">
+          <button
+            onClick={() => setShowPedidosModal(true)}
+            className="bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black p-2.5 rounded-xl transition shadow flex items-center"
+          >
+            <span className="text-lg mr-2">🤖</span>
+            <span className="text-[10px] uppercase tracking-wider hidden sm:inline">Pedidos Automáticos</span>
+          </button>
+
+          <button
+            onClick={() => setShowPersonalModal(true)}
+            className="bg-slate-800 hover:bg-slate-700 text-white font-bold p-2.5 rounded-xl transition shadow flex items-center border border-slate-700"
+          >
+            <span className="text-lg mr-2">⚙️</span>
+            <span className="text-[10px] uppercase tracking-wider hidden sm:inline">Centro de Control</span>
+          </button>
+        </div>
       </div>
 
       <main className="flex-1 overflow-y-auto p-3 max-w-7xl mx-auto w-full flex flex-col gap-3">
-        
+
         {/* KPI'S SUPERIORES */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
           <div className="bg-[#131b2c] border border-[#1e293b] rounded-2xl p-4 shadow-lg flex flex-col justify-center relative overflow-hidden group hover:border-[#00f0b5] transition-colors">
@@ -47,7 +68,7 @@ export default function DireccionView() {
             <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1 relative z-10">Pedidos Listos</span>
             <div className="text-3xl font-black text-white font-mono relative z-10">{pedidosCompletados}</div>
           </div>
-          
+
           <div className="bg-[#131b2c] border border-[#1e293b] rounded-2xl p-4 shadow-lg flex flex-col justify-center relative overflow-hidden group hover:border-rose-500 transition-colors">
             <div className="absolute -right-4 -top-4 text-6xl opacity-5 group-hover:opacity-10 transition-opacity">⚠️</div>
             <span className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-1 relative z-10">Incidencias</span>
@@ -85,17 +106,17 @@ export default function DireccionView() {
           </div>
 
           <div className="bg-[#131b2c] border border-[#1e293b] rounded-2xl p-4 shadow-lg flex flex-col">
-             <h3 className="text-xs font-black text-white uppercase mb-4 tracking-widest border-b border-[#1e293b] pb-2">Personal Activo Hoy</h3>
-             <div className="flex-1 flex flex-col justify-center space-y-4">
-               <div className="flex justify-between items-center p-3 bg-[#0b0f19] rounded-xl border border-[#1e293b]">
-                 <div className="flex items-center"><span className="text-2xl mr-3">🛒</span><span className="text-xs font-bold text-slate-300">Surtidores en Piso</span></div>
-                 <div className="text-2xl font-black text-[#00f0b5] font-mono">{surtidoresActivos}</div>
-               </div>
-               <div className="flex justify-between items-center p-3 bg-[#0b0f19] rounded-xl border border-[#1e293b]">
-                 <div className="flex items-center"><span className="text-2xl mr-3">🛡️</span><span className="text-xs font-bold text-slate-300">Auditores en Filtro</span></div>
-                 <div className="text-2xl font-black text-amber-400 font-mono">{auditoresActivos}</div>
-               </div>
-             </div>
+            <h3 className="text-xs font-black text-white uppercase mb-4 tracking-widest border-b border-[#1e293b] pb-2">Personal Activo Hoy</h3>
+            <div className="flex-1 flex flex-col justify-center space-y-4">
+              <div className="flex justify-between items-center p-3 bg-[#0b0f19] rounded-xl border border-[#1e293b]">
+                <div className="flex items-center"><span className="text-2xl mr-3">🛒</span><span className="text-xs font-bold text-slate-300">Surtidores en Piso</span></div>
+                <div className="text-2xl font-black text-[#00f0b5] font-mono">{surtidoresActivos}</div>
+              </div>
+              <div className="flex justify-between items-center p-3 bg-[#0b0f19] rounded-xl border border-[#1e293b]">
+                <div className="flex items-center"><span className="text-2xl mr-3">🛡️</span><span className="text-xs font-bold text-slate-300">Auditores en Filtro</span></div>
+                <div className="text-2xl font-black text-amber-400 font-mono">{auditoresActivos}</div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -105,8 +126,8 @@ export default function DireccionView() {
             <h3 className="text-lg font-black text-white uppercase flex items-center"><span className="text-cyan-400 mr-2 text-2xl">📡</span> Trazabilidad Total en Vivo</h3>
             <p className="text-sm text-slate-400 font-bold mt-1">Rastreo unificado de todas las unidades agrupadas por pedido (Folio).</p>
           </div>
-          <button 
-            onClick={() => setIsMonitorOpen(true)} 
+          <button
+            onClick={() => setIsMonitorOpen(true)}
             className="bg-cyan-600/20 hover:bg-cyan-500/40 text-cyan-400 border border-cyan-500/40 px-8 py-4 rounded-xl font-black transition-all shadow-lg flex items-center w-full md:w-auto justify-center"
           >
             <span className="text-2xl mr-3">🖥️</span> ABRIR MONITOR MAESTRO
@@ -119,69 +140,78 @@ export default function DireccionView() {
       {isMonitorOpen && (
         <div className="fixed inset-0 bg-black/95 flex flex-col z-50 animate-in fade-in zoom-in-95 duration-200 backdrop-blur-sm">
           <div className="p-5 border-b border-[#1e293b] flex justify-between items-center bg-[#0b0f19] shrink-0 shadow-2xl">
-             <div>
-               <h2 className="text-2xl font-black text-cyan-400 flex items-center uppercase tracking-widest"><span className="text-4xl mr-3">🛰️</span> Centro de Rastreo Maestro</h2>
-               <p className="text-slate-400 text-sm font-bold mt-1 tracking-wider">Monitoreo global en tiempo real de <span className="text-white">TODOS</span> los pedidos activos.</p>
-             </div>
-             <button onClick={() => setIsMonitorOpen(false)} className="bg-rose-600/20 hover:bg-rose-600/40 text-rose-400 border border-rose-500/40 px-6 py-3 rounded-xl font-black transition-all shadow-lg text-sm flex items-center">
-               <span className="text-lg mr-2">✕</span> CERRAR MONITOR
-             </button>
+            <div>
+              <h2 className="text-2xl font-black text-cyan-400 flex items-center uppercase tracking-widest"><span className="text-4xl mr-3">🛰️</span> Centro de Rastreo Maestro</h2>
+              <p className="text-slate-400 text-sm font-bold mt-1 tracking-wider">Monitoreo global en tiempo real de <span className="text-white">TODOS</span> los pedidos activos.</p>
+            </div>
+            <button onClick={() => setIsMonitorOpen(false)} className="bg-rose-600/20 hover:bg-rose-600/40 text-rose-400 border border-rose-500/40 px-6 py-3 rounded-xl font-black transition-all shadow-lg text-sm flex items-center">
+              <span className="text-lg mr-2">✕</span> CERRAR MONITOR
+            </button>
           </div>
-          
+
           <div className="flex-1 overflow-auto p-6">
             <div className="bg-[#131b2c] rounded-2xl border border-[#1e293b] shadow-2xl overflow-hidden pb-10">
-             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-900 text-slate-400 uppercase font-black sticky top-0 shadow-xl border-b-2 border-slate-700 z-10">
-                <tr>
-                  <th className="p-5">Código / Producto</th>
-                  <th className="p-5 text-center text-white border-l border-[#1e293b] bg-slate-800/50">Meta (Req)</th>
-                  <th className="p-5 text-center text-[#00f0b5]">Surtidor 🛒</th>
-                  <th className="p-5 text-center text-emerald-400 border-l border-[#1e293b] bg-emerald-950/10">Auditor 1 🛡️</th>
-                  <th className="p-5 text-center text-blue-400">Auditor 2 🚚</th>
-                  <th className="p-5 text-center text-violet-400 border-l border-[#1e293b] bg-violet-950/10">Chofer Tienda 🏪</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#1e293b]">
-                {Array.from(new Set(productos?.filter(p => p.folio).map(p => p.folio))).map(folio => {
-                  const itemsDelFolio = productos.filter(p => p.folio === folio);
-                  return (
-                    <React.Fragment key={folio}>
-                      <tr className="bg-cyan-950/40 border-y-2 border-cyan-500/30">
-                        <td colSpan="6" className="p-3 pl-5 font-black text-cyan-400 tracking-widest uppercase text-lg shadow-inner">
-                          📦 FOLIO: <span className="text-white ml-2 mr-4">{folio}</span>
-                          <span className="text-xs text-cyan-200 bg-cyan-800/80 px-3 py-1 rounded-lg border border-cyan-500/50">
-                            {itemsDelFolio[0]?.sucursal || 'TCP MATRIZ'}
-                          </span>
-                        </td>
-                      </tr>
-                      {itemsDelFolio.map((p, idx) => (
-                        <tr key={`${folio}-${idx}`} className="hover:bg-slate-800/60 transition bg-[#0b0f19]">
-                          <td className="p-5">
-                            <span className="block font-mono text-cyan-400 font-black text-lg">{p.clave}</span>
-                            <span className="text-xs text-slate-300 font-bold block mt-1">{p.desc}</span>
-                          </td>
-                          <td className="p-5 text-center font-black text-white text-xl border-l border-[#1e293b] bg-slate-900/30">{p.cantSolicitada}</td>
-                          <td className="p-5 text-center font-black text-[#00f0b5] text-xl">
-                            {p.estatus === 'SURTIDO' || p.estatus === 'AUDITADO' ? p.cantSurtidaReal || p.cantSolicitada : (p.estatus === 'EN_PROCESO' ? <span className="text-slate-600 text-xs">EN FILA</span> : <span className="text-rose-400 text-xs bg-rose-900/30 px-3 py-1.5 rounded-lg border border-rose-500/30 uppercase tracking-widest">{p.estatus}</span>)}
-                          </td>
-                          <td className="p-5 text-center font-black text-emerald-400 border-l border-[#1e293b] text-xl bg-emerald-900/5">{p.cantAuditoria || 0}</td>
-                          <td className="p-5 text-center font-black text-blue-400 text-xl">{p.cantEmbarque || 0}</td>
-                          <td className="p-5 text-center font-black text-violet-400 border-l border-[#1e293b] text-xl bg-violet-900/5">
-                            {p.cantEntrega || 0} {(p.cantEntrega||0) > 0 && (p.cantEntrega||0) >= (p.cantEmbarque||0) && <span className="ml-2 text-2xl animate-pulse">🏪</span>}
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-900 text-slate-400 uppercase font-black sticky top-0 shadow-xl border-b-2 border-slate-700 z-10">
+                  <tr>
+                    <th className="p-5">Código / Producto</th>
+                    <th className="p-5 text-center text-white border-l border-[#1e293b] bg-slate-800/50">Meta (Req)</th>
+                    <th className="p-5 text-center text-[#00f0b5]">Surtidor 🛒</th>
+                    <th className="p-5 text-center text-emerald-400 border-l border-[#1e293b] bg-emerald-950/10">Auditor 1 🛡️</th>
+                    <th className="p-5 text-center text-blue-400">Auditor 2 🚚</th>
+                    <th className="p-5 text-center text-violet-400 border-l border-[#1e293b] bg-violet-950/10">Chofer Tienda 🏪</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1e293b]">
+                  {Array.from(new Set(productos?.filter(p => p.folio).map(p => p.folio))).map(folio => {
+                    const itemsDelFolio = productos.filter(p => p.folio === folio);
+                    return (
+                      <React.Fragment key={folio}>
+                        <tr className="bg-cyan-950/40 border-y-2 border-cyan-500/30">
+                          <td colSpan="6" className="p-3 pl-5 font-black text-cyan-400 tracking-widest uppercase text-lg shadow-inner">
+                            📦 FOLIO: <span className="text-white ml-2 mr-4">{folio}</span>
+                            <span className="text-xs text-cyan-200 bg-cyan-800/80 px-3 py-1 rounded-lg border border-cyan-500/50">
+                              {itemsDelFolio[0]?.sucursal || 'TCP MATRIZ'}
+                            </span>
                           </td>
                         </tr>
-                      ))}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                        {itemsDelFolio.map((p, idx) => (
+                          <tr key={`${folio}-${idx}`} className="hover:bg-slate-800/60 transition bg-[#0b0f19]">
+                            <td className="p-5">
+                              <span className="block font-mono text-cyan-400 font-black text-lg">{p.clave}</span>
+                              <span className="text-xs text-slate-300 font-bold block mt-1">{p.desc}</span>
+                            </td>
+                            <td className="p-5 text-center font-black text-white text-xl border-l border-[#1e293b] bg-slate-900/30">{p.cantSolicitada}</td>
+                            <td className="p-5 text-center font-black text-[#00f0b5] text-xl">
+                              {p.estatus === 'SURTIDO' || p.estatus === 'AUDITADO' ? p.cantSurtidaReal || p.cantSolicitada : (p.estatus === 'EN_PROCESO' ? <span className="text-slate-600 text-xs">EN FILA</span> : <span className="text-rose-400 text-xs bg-rose-900/30 px-3 py-1.5 rounded-lg border border-rose-500/30 uppercase tracking-widest">{p.estatus}</span>)}
+                            </td>
+                            <td className="p-5 text-center font-black text-emerald-400 border-l border-[#1e293b] text-xl bg-emerald-900/5">{p.cantAuditoria || 0}</td>
+                            <td className="p-5 text-center font-black text-blue-400 text-xl">{p.cantEmbarque || 0}</td>
+                            <td className="p-5 text-center font-black text-violet-400 border-l border-[#1e293b] text-xl bg-violet-900/5">
+                              {p.cantEntrega || 0} {(p.cantEntrega || 0) > 0 && (p.cantEntrega || 0) >= (p.cantEmbarque || 0) && <span className="ml-2 text-2xl animate-pulse">🏪</span>}
+                            </td>
+                          </tr>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>
       )}
 
-      {/* MODAL PERSONAL (AHORA CON 3 COLUMNAS PARA INCLUIR A LOS CHOFERES) */}
+      {/* 🤖 MODAL DE PEDIDOS AUTOMÁTICOS (EXISTENCIAS + CARGA + DISPERSIÓN POR UBICACIÓN) */}
+      <PedidosAutomaticosModal
+        isOpen={showPedidosModal}
+        onClose={() => setShowPedidosModal(false)}
+        surtidores={surtidores}
+        foliosCount={foliosCount}
+        onDispersar={dispersarPedidoAutomatico}
+      />
+
+      {/* MODAL PERSONAL (CON 3 COLUMNAS: SURTIDORES, AUDITORES Y CHOFERES) */}
       {showPersonalModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-[#131b2c] border border-cyan-500/50 w-full max-w-5xl rounded-2xl p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
@@ -189,7 +219,7 @@ export default function DireccionView() {
               <h3 className="text-base font-black text-white uppercase flex items-center"><span className="text-xl mr-2">⚙️</span> Centro de Control Operativo</h3>
               <button onClick={() => setShowPersonalModal(false)} className="text-slate-400 hover:text-white text-xl transition">✕</button>
             </div>
-            
+
             <div className="overflow-y-auto space-y-4 pr-2">
               {/* MESA DE ASIGNACIÓN */}
               <div className="bg-[#0b0f19] p-4 rounded-xl border-2 border-[#00f0b5]/30 space-y-4 shadow-lg shadow-[#00f0b5]/5">
@@ -200,7 +230,7 @@ export default function DireccionView() {
                       <option value="">Selecciona Pedido...</option>{foliosActivos.map(f => <option key={f} value={f}>{f}</option>)}
                     </select>
                   </div>
-                 <div className="sm:col-span-2">
+                  <div className="sm:col-span-2">
                     <select value={surtidorSeleccionado} onChange={(e) => setSurtidorSeleccionado(e.target.value)} className="w-full bg-[#131b2c] border border-slate-700 rounded-lg p-2.5 text-xs text-white focus:outline-none focus:border-[#00f0b5] transition">
                       <option value="">Selecciona Surtidor...</option>
                       {surtidores.map((s, index) => (
@@ -238,9 +268,9 @@ export default function DireccionView() {
                 </div>
               </div>
 
-              {/* COLUMNAS DE ALTA DE PERSONAL (AHORA SON 3) */}
+              {/* COLUMNAS DE ALTA DE PERSONAL (3 COLUMNAS) */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                
+
                 {/* 1. SURTIDORES */}
                 <div className="bg-[#0b0f19] p-4 rounded-xl border border-[#1e293b] space-y-3">
                   <h4 className="text-[10px] font-black text-slate-300 uppercase tracking-widest">🛒 Altas (Surtidores)</h4>
@@ -258,7 +288,7 @@ export default function DireccionView() {
                     ))}
                   </div>
                 </div>
-                
+
                 {/* 2. AUDITORES */}
                 <div className="bg-[#0b0f19] p-4 rounded-xl border border-[#1e293b] space-y-3">
                   <h4 className="text-[10px] font-black text-slate-300 uppercase tracking-widest">📋 Altas (Auditores)</h4>
@@ -277,7 +307,7 @@ export default function DireccionView() {
                   </div>
                 </div>
 
-                {/* 3. CHOFERES (NUEVO MÓDULO) */}
+                {/* 3. CHOFERES */}
                 <div className="bg-[#0b0f19] p-4 rounded-xl border border-violet-500/30 space-y-3 shadow-[0_0_10px_rgba(139,92,246,0.05)]">
                   <h4 className="text-[10px] font-black text-violet-400 uppercase tracking-widest">🚐 Altas (Choferes)</h4>
                   <div className="flex space-x-2">
@@ -297,7 +327,7 @@ export default function DireccionView() {
 
               </div>
             </div>
-            
+
             <div className="mt-4 pt-3 border-t border-[#1e293b] shrink-0">
               <button onClick={() => setShowPersonalModal(false)} className="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-3 rounded-xl transition text-xs shadow-lg border border-slate-700">Cerrar Centro de Control</button>
             </div>

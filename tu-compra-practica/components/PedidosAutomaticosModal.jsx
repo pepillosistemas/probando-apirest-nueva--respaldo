@@ -1,0 +1,1395 @@
+'use client';
+import { useState, useEffect, useMemo } from 'react';
+
+const SUCURSALES = [
+  { codigo: 'SK TAL', nombre: 'SK TAL - Tala' },
+  { codigo: 'SK SIS', nombre: 'SK SIS - San Isidro' },
+  { codigo: 'SK HGO', nombre: 'SK HGO - Hidalgo' },
+  { codigo: 'SK JUA', nombre: 'SK JUA - Juárez' },
+  { codigo: 'SK CUA', nombre: 'SK CUA - Cuauhtémoc' },
+  { codigo: 'SK SMI', nombre: 'SK SMI - San Miguel' },
+  { codigo: 'SK SUM', nombre: 'SK SUM - Sum' },
+  { codigo: 'SK SSB', nombre: 'SK SSB - San Sebastián' },
+];
+
+const OPCIONES_DIAS = [7, 15, 20, 30];
+
+const CRITERIOS_EXCEL = {
+  estatus: [
+    { id: '🟢', icono: '🟢', label: 'Activo' },
+    { id: '🔴', icono: '🔴', label: 'Inactivo / Rojo' },
+  ],
+  emp: [
+    { id: '🥫', icono: '🥫', label: 'Abarrote / Pza' },
+    { id: '📦', icono: '📦', label: 'Caja / Empaque' },
+    { id: '✂️', icono: '✂️', label: 'Fraccionado' },
+    { id: '☁️', icono: '☁️', label: 'Voluminoso' },
+    { id: '🪣', icono: '🪣', label: 'Garrafón / Cubeta' },
+    { id: '💰', icono: '💰', label: 'Granel / Bulto' },
+    { id: '🏷️', icono: '🏷️', label: 'Pañal / Etiqueta' },
+  ],
+  mer: [
+    { id: 'SIN_MER', icono: '⬜', label: 'Sin marca (General)' },
+    { id: '🆑', icono: '🆑', label: 'Liquidación' },
+    { id: '💊', icono: '💊', label: 'Farmacia' },
+    { id: '🏭', icono: '🏭', label: 'Especial / Mayoreo' },
+    { id: '🏪', icono: '🏪', label: 'Consumo Tienda' },
+    { id: '🍸', icono: '🍸', label: 'Vinos y Licores' },
+  ],
+  volVal: [
+    { id: 'AAA', icono: '🔥', label: 'AAA' },
+    { id: 'AA', icono: '⭐', label: 'AA' },
+    { id: 'A', icono: '⚡', label: 'A' },
+    { id: 'B+', icono: '📈', label: 'B+' },
+    { id: 'B-', icono: '📊', label: 'B-' },
+    { id: 'C+', icono: '🔹', label: 'C+' },
+    { id: 'C-', icono: '▫️', label: 'C-' },
+    { id: 'SIN_VOL', icono: '➖', label: 'Sin clasificar' },
+  ],
+};
+
+const crearEstadoInicialSwitches = () => ({
+  estatus: {},
+  emp: {},
+  mer: {},
+  volVal: {},
+});
+
+const cumpleCriterios = (item, filtros) => {
+  const actEstatus = Object.keys(filtros.estatus).filter((k) => filtros.estatus[k]);
+  if (actEstatus.length > 0 && !actEstatus.includes(item.estatusCat || '🟢')) return false;
+
+  const actEmp = Object.keys(filtros.emp).filter((k) => filtros.emp[k]);
+  if (actEmp.length > 0 && !actEmp.includes(item.emp || '🥫')) return false;
+
+  const actMer = Object.keys(filtros.mer).filter((k) => filtros.mer[k]);
+  const merVal = item.mer ? item.mer : 'SIN_MER';
+  if (actMer.length > 0 && !actMer.includes(merVal)) return false;
+
+  const actVol = Object.keys(filtros.volVal).filter((k) => filtros.volVal[k]);
+  const volVal = item.volVal ? item.volVal : 'SIN_VOL';
+  if (actVol.length > 0 && !actVol.includes(volVal)) return false;
+
+  return true;
+};
+
+export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, foliosCount, onDispersar }) {
+  const [sucursal, setSucursal] = useState('SK TAL');
+  const [diasCobertura, setDiasCobertura] = useState(15);
+  const [paso, setPaso] = useState('EXISTENCIAS'); // 'EXISTENCIAS' | 'CARGANDO' | 'PEDIDO' | 'COMPARATIVA'
+  const [progreso, setProgreso] = useState(0);
+  const [mensajeCarga, setMensajeCarga] = useState('');
+  const [folioGenerado, setFolioGenerado] = useState('');
+  const [pedidoGenerado, setPedidoGenerado] = useState([]);
+
+  // Datos de la sucursal seleccionada + MATRIZ
+  const [datosCrudos, setDatosCrudos] = useState([]);
+  const [cargandoDatos, setCargandoDatos] = useState(false);
+  const [errorCarga, setErrorCarga] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [soloFaltantes, setSoloFaltantes] = useState(true);
+
+  // Estados para el panel de Switches de Criterios del Excel
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [filtrosActivos, setFiltrosActivos] = useState(crearEstadoInicialSwitches);
+
+  // Estados para la vista Comparativa Global (MATRIZ vs 8 Sucursales)
+  const [comparativaData, setComparativaData] = useState([]);
+  const [cargandoComp, setCargandoComp] = useState(false);
+  const [errorComp, setErrorComp] = useState('');
+  const [busquedaComp, setBusquedaComp] = useState('');
+  const [soloStockMatrizComp, setSoloStockMatrizComp] = useState(false);
+
+  const toggleSwitch = (grupo, id) => {
+    setFiltrosActivos((prev) => ({
+      ...prev,
+      [grupo]: {
+        ...prev[grupo],
+        [id]: !prev[grupo][id],
+      },
+    }));
+  };
+
+  const limpiarFiltros = () => setFiltrosActivos(crearEstadoInicialSwitches());
+
+  const totalFiltrosPrendidos = useMemo(() => {
+    return Object.values(filtrosActivos).reduce(
+      (acc, grupo) => acc + Object.values(grupo).filter(Boolean).length,
+      0
+    );
+  }, [filtrosActivos]);
+
+  // Cargar existencias de la sucursal seleccionada + MATRIZ en paralelo
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelado = false;
+
+    const cargarExistencias = async () => {
+      setCargandoDatos(true);
+      setErrorCarga('');
+      try {
+        const [resSuc, resMatriz] = await Promise.all([
+          fetch(`/api/existencias?sucursal=${encodeURIComponent(sucursal)}`),
+          fetch('/api/existencias?sucursal=MATRIZ'),
+        ]);
+
+        const [jsonSuc, jsonMatriz] = await Promise.all([
+          resSuc.json(),
+          resMatriz.json(),
+        ]);
+
+        if (!jsonSuc.ok) throw new Error(jsonSuc.error || `Error al cargar ${sucursal}`);
+        if (!jsonMatriz.ok) throw new Error(jsonMatriz.error || 'Error al cargar MATRIZ');
+
+        const mapaMatriz = new Map();
+        for (const m of jsonMatriz.data || []) {
+          mapaMatriz.set(m.clave, {
+            existencia: Number(m.existencia || 0),
+            ubicacion: m.ubicacion || 'SIN-UBI',
+          });
+        }
+
+        const combinado = (jsonSuc.data || []).map((item) => {
+          const infoMatriz = mapaMatriz.get(item.clave);
+          return {
+            ...item,
+            ubicacion: infoMatriz?.ubicacion || item.ubicacion || 'SIN-UBI',
+            stockMatriz: infoMatriz ? infoMatriz.existencia : 0,
+          };
+        });
+
+        if (!cancelado) setDatosCrudos(combinado);
+      } catch (err) {
+        if (!cancelado) {
+          console.error('Error cargando existencias:', err);
+          setErrorCarga(err.message || 'No se pudieron cargar las existencias.');
+          setDatosCrudos([]);
+        }
+      } finally {
+        if (!cancelado) setCargandoDatos(false);
+      }
+    };
+
+    cargarExistencias();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, sucursal]);
+
+  // Cargar comparativa global (MATRIZ + 8 sucursales) bajo demanda
+  const abrirComparativa = async () => {
+    setPaso('COMPARATIVA');
+    if (comparativaData.length > 0) return;
+
+    setCargandoComp(true);
+    setErrorComp('');
+    try {
+      const codigos = ['MATRIZ', ...SUCURSALES.map((s) => s.codigo)];
+      const respuestas = await Promise.all(
+        codigos.map((cod) =>
+          fetch(`/api/existencias?sucursal=${encodeURIComponent(cod)}`).then((r) => r.json())
+        )
+      );
+
+      const mapaProductos = new Map();
+
+      respuestas.forEach((json, idx) => {
+        const codigoSuc = codigos[idx];
+        if (!json.ok || !Array.isArray(json.data)) return;
+
+        for (const item of json.data) {
+          const clave = item.clave;
+          if (!mapaProductos.has(clave)) {
+            mapaProductos.set(clave, {
+              clave,
+              desc: item.desc || 'SIN DESCRIPCIÓN',
+              ubicacionMatriz: codigoSuc === 'MATRIZ' ? item.ubicacion || 'SIN-UBI' : 'SIN-UBI',
+              existencias: {},
+            });
+          }
+          const registro = mapaProductos.get(clave);
+          if (codigoSuc === 'MATRIZ') {
+            registro.desc = item.desc || registro.desc;
+            registro.ubicacionMatriz = item.ubicacion || 'SIN-UBI';
+          }
+          registro.existencias[codigoSuc] = Number(item.existencia || 0);
+        }
+      });
+
+      const lista = Array.from(mapaProductos.values()).sort((a, b) =>
+        a.desc.localeCompare(b.desc)
+      );
+      setComparativaData(lista);
+    } catch (err) {
+      console.error('Error cargando comparativa global:', err);
+      setErrorComp('No se pudo cargar la comparativa global de sucursales.');
+    } finally {
+      setCargandoComp(false);
+    }
+  };
+
+  const comparativaFiltrada = useMemo(() => {
+    const q = busquedaComp.trim().toLowerCase();
+    return comparativaData.filter((row) => {
+      if (soloStockMatrizComp && (row.existencias.MATRIZ || 0) <= 0) return false;
+      if (!q) return true;
+      return (
+        row.clave.toLowerCase().includes(q) ||
+        row.desc.toLowerCase().includes(q) ||
+        row.ubicacionMatriz.toLowerCase().includes(q)
+      );
+    });
+  }, [comparativaData, busquedaComp, soloStockMatrizComp]);
+
+  const comparativaVisible = comparativaFiltrada.slice(0, 200);
+
+  const exportarComparativaExcel = () => {
+    if (comparativaFiltrada.length === 0) return;
+
+    const encabezados = [
+      'Clave',
+      'Producto',
+      'Ubicacion Matriz',
+      'MATRIZ',
+      ...SUCURSALES.map((s) => s.codigo),
+    ];
+
+    const filas = comparativaFiltrada.map((row) => [
+      `="${row.clave}"`,
+      `"${(row.desc || '').replace(/"/g, '""')}"`,
+      `"${row.ubicacionMatriz}"`,
+      row.existencias.MATRIZ ?? 0,
+      ...SUCURSALES.map((s) => row.existencias[s.codigo] ?? 0),
+    ]);
+
+    const contenido =
+      '\uFEFF' + [encabezados.join(','), ...filas.map((f) => f.join(','))].join('\n');
+    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const fecha = new Date().toISOString().slice(0, 10);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Comparativa_Existencias_Matriz_vs_Sucursales_${fecha}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Recálculo automático con Fraccionamiento (Frac) y Porcentaje de Abasto (Abas)
+  const inventarioCalculado = useMemo(() => {
+    const dias = Math.max(1, Number(diasCobertura) || 15);
+
+    return datosCrudos.map((item) => {
+      const ventaMensual = Number(item.ventaMensual || 0);
+      const ventaDiariaRaw = Number(item.ventaDiaria || 0);
+
+      // Prioriza venta_mensual (12 meses / 12) y respalda con venta_diaria
+      const ventaDiariaBase = ventaMensual > 0 ? ventaMensual / 30 : ventaDiariaRaw;
+      const usaVentas = ventaDiariaBase > 0;
+
+      // Fraccionamiento (múltiplo de surtido) y Porcentaje de Abasto (punto de reorden)
+      const frac = Math.max(1, Number(item.frac || 1));
+      const abasRaw = Number(item.abas || 0.25);
+      const abas = abasRaw > 1 ? abasRaw / 100 : abasRaw > 0 ? abasRaw : 0.25;
+
+      // Máximo redondeado hacia arriba al múltiplo exacto de Frac
+      const metaBase = usaVentas ? ventaDiariaBase * dias : Number(item.maximo || 0);
+      const metaStock = metaBase > 0 ? Math.ceil(metaBase / frac) * frac : 0;
+
+      // Mínimo = ROUND(Max * Abas)
+      const minimoCalc = metaStock > 0 ? Math.round(metaStock * abas) : 0;
+
+      const esNegativa = Number(item.existencia) < 0;
+      const existenciaReal = Math.max(0, Number(item.existencia || 0));
+
+      // Solo entra a pedido si la existencia de sucursal está en o por debajo del Mínimo (Abas)
+      const requiere = metaStock > 0 && existenciaReal <= minimoCalc;
+      const faltanteBruto = requiere ? Math.max(0, metaStock - existenciaReal) : 0;
+
+      // Faltante ajustado al múltiplo de Frac
+      const faltante = faltanteBruto > 0 ? Math.ceil(faltanteBruto / frac) * frac : 0;
+
+      // Surtible real en múltiplos de Frac sin rebasar el stock disponible en MATRIZ
+      const disponibleMatriz = Math.max(0, Math.floor(item.stockMatriz));
+      const surtible =
+        requiere && disponibleMatriz >= frac
+          ? Math.floor(Math.min(faltante, disponibleMatriz) / frac) * frac
+          : 0;
+
+      let estadoStock = 'OK';
+      if (requiere) {
+        if (surtible <= 0) estadoStock = 'SIN_STOCK';
+        else if (surtible < faltante) estadoStock = 'PARCIAL';
+        else estadoStock = 'COMPLETO';
+      }
+
+      return {
+        ...item,
+        frac,
+        abas,
+        ventaDiariaBase,
+        ventaMensualCalc: ventaMensual > 0 ? ventaMensual : ventaDiariaRaw * 30,
+        usaVentas,
+        metaStock,
+        minimoCalc,
+        esNegativa,
+        requiere,
+        faltante,
+        surtible,
+        estadoStock,
+      };
+    });
+  }, [datosCrudos, diasCobertura]);
+
+  // Aplica los switches de criterios del Excel
+  const itemsConFaltante = useMemo(
+    () =>
+      inventarioCalculado.filter(
+        (item) => item.requiere && cumpleCriterios(item, filtrosActivos)
+      ),
+    [inventarioCalculado, filtrosActivos]
+  );
+
+  const itemsPorSurtir = useMemo(
+    () =>
+      itemsConFaltante
+        .filter((item) => item.surtible > 0)
+        .map((item) => ({
+          ...item,
+          cantSolicitada: item.surtible,
+          surtidorAsignado: '',
+        })),
+    [itemsConFaltante]
+  );
+
+  const listaFiltrada = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return inventarioCalculado.filter((item) => {
+      if (soloFaltantes && !item.requiere) return false;
+      if (!cumpleCriterios(item, filtrosActivos)) return false;
+      if (!q) return true;
+      return (
+        item.clave.toLowerCase().includes(q) ||
+        item.desc.toLowerCase().includes(q) ||
+        item.ubicacion.toLowerCase().includes(q)
+      );
+    });
+  }, [inventarioCalculado, soloFaltantes, busqueda, filtrosActivos]);
+
+  const listaVisible = listaFiltrada.slice(0, 200);
+
+  const zonasUnicas = useMemo(
+    () =>
+      [...new Set(pedidoGenerado.map((p) => (p.ubicacion || 'S').charAt(0).toUpperCase()))].sort(),
+    [pedidoGenerado]
+  );
+
+  const totalPiezasPedido = useMemo(
+    () => pedidoGenerado.reduce((acc, item) => acc + (Number(item.cantSolicitada) || 0), 0),
+    [pedidoGenerado]
+  );
+
+  if (!isOpen) return null;
+
+  const iniciarGeneracion = () => {
+    if (itemsPorSurtir.length === 0) {
+      alert(`La sucursal ${sucursal} no tiene productos por surtir con los criterios actuales y stock en MATRIZ.`);
+      return;
+    }
+
+    const nuevoFolio = `FOL-2026-00${foliosCount + 1}`;
+    setFolioGenerado(nuevoFolio);
+    setPaso('CARGANDO');
+    setProgreso(0);
+    setMensajeCarga(`Calculando cobertura a ${diasCobertura} días con Frac/Abas para ${sucursal}...`);
+
+    let actual = 0;
+    const intervalo = setInterval(() => {
+      actual += Math.floor(Math.random() * 20) + 18;
+      if (actual >= 40 && actual < 75) {
+        setMensajeCarga('Validando múltiplos de fraccionamiento en MATRIZ...');
+      } else if (actual >= 75) {
+        setMensajeCarga('Preparando pantalla de revisión previa...');
+      }
+
+      if (actual >= 100) {
+        actual = 100;
+        clearInterval(intervalo);
+        setTimeout(() => {
+          setPedidoGenerado(itemsPorSurtir);
+          setPaso('PEDIDO');
+        }, 250);
+      }
+      setProgreso(actual);
+    }, 180);
+  };
+
+  const asignarPorZona = (zona, nombreSurtidor) => {
+    setPedidoGenerado((prev) =>
+      prev.map((item) =>
+        (item.ubicacion || 'S').charAt(0).toUpperCase() === zona
+          ? { ...item, surtidorAsignado: nombreSurtidor }
+          : item
+      )
+    );
+  };
+
+  const asignarIndividual = (clave, nombreSurtidor) => {
+    setPedidoGenerado((prev) =>
+      prev.map((item) =>
+        item.clave === clave ? { ...item, surtidorAsignado: nombreSurtidor } : item
+      )
+    );
+  };
+
+  const actualizarCantidad = (clave, valor) => {
+    if (valor === '') {
+      setPedidoGenerado((prev) =>
+        prev.map((item) => (item.clave === clave ? { ...item, cantSolicitada: '' } : item))
+      );
+      return;
+    }
+    const num = parseInt(valor, 10);
+    if (Number.isNaN(num)) return;
+    setPedidoGenerado((prev) =>
+      prev.map((item) =>
+        item.clave === clave ? { ...item, cantSolicitada: Math.max(0, num) } : item
+      )
+    );
+  };
+
+  const normalizarCantidad = (clave) => {
+    setPedidoGenerado((prev) =>
+      prev.map((item) => {
+        if (item.clave !== clave) return item;
+        const num = parseInt(item.cantSolicitada, 10);
+        return { ...item, cantSolicitada: Number.isNaN(num) || num < 1 ? 1 : num };
+      })
+    );
+  };
+
+  const eliminarRenglon = (clave) => {
+    setPedidoGenerado((prev) => prev.filter((item) => item.clave !== clave));
+  };
+
+  // 1. Exportar pedido a Excel (.csv)
+  const exportarExcel = () => {
+    if (pedidoGenerado.length === 0) return;
+
+    const encabezados = [
+      'Ubicacion Matriz',
+      'Clave',
+      'Producto',
+      'Frac',
+      'Abas %',
+      'Venta Mensual',
+      'Existencia Sucursal',
+      'Stock Matriz',
+      `Cant. Surtir (${diasCobertura}d)`,
+      'Surtidor',
+    ];
+    const filas = pedidoGenerado.map((p) => [
+      `"${p.ubicacion}"`,
+      `="${p.clave}"`,
+      `"${(p.desc || '').replace(/"/g, '""')}"`,
+      p.frac,
+      `${Math.round(p.abas * 100)}%`,
+      p.ventaMensualCalc.toFixed(2),
+      p.existencia,
+      p.stockMatriz,
+      p.cantSolicitada,
+      `"${p.surtidorAsignado || 'LIBRE'}"`,
+    ]);
+
+    const contenido = '\uFEFF' + [encabezados.join(','), ...filas.map((f) => f.join(','))].join('\n');
+    const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${folioGenerado}_${sucursal.replace(/\s+/g, '_')}_${diasCobertura}d.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // 2. Imprimir / Guardar como PDF (Hoja Carta)
+  const imprimirPDF = () => {
+    if (pedidoGenerado.length === 0) return;
+
+    const ventana = window.open('', '_blank', 'width=900,height=700');
+    if (!ventana) return;
+
+    const fecha = new Date().toLocaleString('es-MX');
+    const filasHtml = pedidoGenerado
+      .map(
+        (p, idx) => `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td style="font-family:monospace; font-weight:bold;">${p.ubicacion}</td>
+          <td style="font-family:monospace;">${p.clave}</td>
+          <td>${p.desc}</td>
+          <td style="text-align:center;">x${p.frac}</td>
+          <td style="text-align:center;">${p.existencia}</td>
+          <td style="text-align:center;">${p.stockMatriz}</td>
+          <td style="text-align:center; font-weight:bold; font-size:13px;">${p.cantSolicitada}</td>
+          <td>${p.surtidorAsignado || 'Libre'}</td>
+        </tr>`
+      )
+      .join('');
+
+    ventana.document.write(`
+      <html>
+        <head>
+          <title>Pedido ${folioGenerado} - ${sucursal}</title>
+          <style>
+            @page { size: letter portrait; margin: 12mm; }
+            body { font-family: Arial, sans-serif; font-size: 11px; color: #111; }
+            .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 12px; }
+            h1 { margin: 0; font-size: 18px; }
+            .meta { font-size: 11px; line-height: 1.5; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+            th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; }
+            th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; }
+            .totales { margin-top: 12px; text-align: right; font-size: 12px; font-weight: bold; }
+            .firmas { display: flex; justify-content: space-between; margin-top: 40px; }
+            .firma { width: 28%; border-top: 1px solid #111; text-align: center; padding-top: 4px; font-size: 10px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <h1>TU COMPRA PRÁCTICA — ORDEN DE SURTIDO</h1>
+              <div class="meta">
+                <strong>Origen:</strong> MATRIZ &rarr; <strong>Destino:</strong> ${sucursal}<br/>
+                <strong>Cobertura calculada:</strong> ${diasCobertura} días (Múltiplos Frac + % Abas)
+              </div>
+            </div>
+            <div class="meta" style="text-align:right;">
+              <strong>FOLIO:</strong> ${folioGenerado}<br/>
+              <strong>FECHA:</strong> ${fecha}
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align:center;">#</th>
+                <th>Ubicación</th>
+                <th>Clave</th>
+                <th>Producto</th>
+                <th style="text-align:center;">Frac</th>
+                <th style="text-align:center;">Exist. Suc</th>
+                <th style="text-align:center;">Stock Matriz</th>
+                <th style="text-align:center;">A Surtir</th>
+                <th>Surtidor</th>
+              </tr>
+            </thead>
+            <tbody>${filasHtml}</tbody>
+          </table>
+
+          <div class="totales">
+            Total Renglones: ${pedidoGenerado.length} &nbsp;|&nbsp; Total Piezas a Surtir: ${totalPiezasPedido}
+          </div>
+
+          <div class="firmas">
+            <div class="firma">Elaboró / Dirección</div>
+            <div class="firma">Surtió (Bodega Matriz)</div>
+            <div class="firma">Recibió (${sucursal})</div>
+          </div>
+
+          <script>
+            window.onload = () => { window.print(); };
+          </script>
+        </body>
+      </html>
+    `);
+    ventana.document.close();
+  };
+
+  // 3. Imprimir Ticket Térmico (80mm)
+  const imprimirTicket = () => {
+    if (pedidoGenerado.length === 0) return;
+
+    const ventana = window.open('', '_blank', 'width=350,height=600');
+    if (!ventana) return;
+
+    const fecha = new Date().toLocaleString('es-MX');
+    const filasHtml = pedidoGenerado
+      .map(
+        (p) => `
+        <tr>
+          <td style="font-weight:bold; padding:3px 0; vertical-align:top;">${p.ubicacion}</td>
+          <td style="padding:3px 4px;">
+            ${p.desc}<br/>
+            <span style="font-size:10px;">${p.clave} · x${p.frac}${p.surtidorAsignado ? ` · ${p.surtidorAsignado}` : ''}</span>
+          </td>
+          <td style="text-align:right; font-weight:bold; font-size:13px; vertical-align:top;">${p.cantSolicitada}</td>
+        </tr>`
+      )
+      .join('');
+
+    ventana.document.write(`
+      <html>
+        <head>
+          <title>Ticket ${folioGenerado}</title>
+          <style>
+            @page { size: 80mm auto; margin: 2mm; }
+            body { font-family: monospace; font-size: 11px; width: 76mm; margin: 0 auto; color: #000; }
+            h2 { text-align: center; margin: 0 0 4px 0; font-size: 14px; }
+            .meta { border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 4px 0; margin-bottom: 6px; }
+            table { width: 100%; border-collapse: collapse; }
+            th { border-bottom: 1px solid #000; text-align: left; font-size: 10px; padding-bottom: 2px; }
+            tr { border-bottom: 1px dotted #ccc; }
+            .totales { margin-top: 8px; border-top: 1px dashed #000; padding-top: 6px; font-weight: bold; text-align: right; }
+          </style>
+        </head>
+        <body>
+          <h2>TU COMPRA PRACTICA</h2>
+          <div class="meta">
+            <div>FOLIO: <strong>${folioGenerado}</strong></div>
+            <div>ORIGEN: MATRIZ &rarr; DESTINO: <strong>${sucursal}</strong></div>
+            <div>COBERTURA: ${diasCobertura} DIAS</div>
+            <div>FECHA: ${fecha}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>UBIC</th>
+                <th>PRODUCTO</th>
+                <th style="text-align:right;">CANT</th>
+              </tr>
+            </thead>
+            <tbody>${filasHtml}</tbody>
+          </table>
+          <div class="totales">
+            RENGLONES: ${pedidoGenerado.length} | PIEZAS: ${totalPiezasPedido}
+          </div>
+          <script>
+            window.onload = () => { window.print(); window.close(); };
+          </script>
+        </body>
+      </html>
+    `);
+    ventana.document.close();
+  };
+
+  const confirmarDispersion = () => {
+    if (pedidoGenerado.length === 0) return;
+
+    const sinAsignar = pedidoGenerado.filter((p) => !p.surtidorAsignado);
+    if (sinAsignar.length > 0) {
+      const continuar = confirm(
+        `Hay ${sinAsignar.length} producto(s) sin surtidor asignado (quedarán libres). ¿Deseas dispersar el pedido así?`
+      );
+      if (!continuar) return;
+    }
+
+    const productosListos = pedidoGenerado.map((p) => ({
+      clave: p.clave,
+      desc: p.desc,
+      ubicacion: p.ubicacion,
+      cantSolicitada: Math.max(1, parseInt(p.cantSolicitada, 10) || 1),
+      cantAuditoria: 0,
+      folio: folioGenerado,
+      estatus: 'EN_PROCESO',
+      surtidorReal: null,
+      surtidorAsignado: p.surtidorAsignado || null,
+      sucursal: sucursal,
+    }));
+
+    onDispersar(productosListos, folioGenerado);
+    cerrarYResetear();
+  };
+
+  const cerrarYResetear = () => {
+    setPaso('EXISTENCIAS');
+    setProgreso(0);
+    setPedidoGenerado([]);
+    setBusqueda('');
+    setBusquedaComp('');
+    setComparativaData([]);
+    setMostrarFiltros(false);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+      <div className="bg-[#131b2c] border border-cyan-500/50 w-full max-w-7xl rounded-2xl p-6 shadow-2xl relative max-h-[92vh] flex flex-col">
+
+        {/* HEADER DEL MODAL */}
+        <div className="flex flex-wrap justify-between items-center gap-3 border-b border-[#1e293b] pb-3 mb-4 shrink-0">
+          <div>
+            <h3 className="text-base font-black text-white uppercase flex items-center">
+              <span className="text-xl mr-2">🤖</span>
+              {paso === 'COMPARATIVA'
+                ? 'Comparativa Global de Existencias (Matriz vs Todas las Sucursales)'
+                : `Pedidos Automáticos (${diasCobertura} Días · Frac + % Abas)`}
+            </h3>
+            <p className="text-[11px] text-slate-400">
+              {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y criterios para calcular el resurtido contra stock de MATRIZ.'}
+              {paso === 'CARGANDO' && 'Paso 2: Filtrando productos surtibles...'}
+              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Exporta a PDF/Excel o dispersa.`}
+              {paso === 'COMPARATIVA' && 'Vista completa de existencias por sucursal comparadas contra MATRIZ.'}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {paso === 'EXISTENCIAS' && (
+              <>
+                <button
+                  onClick={() => setMostrarFiltros(true)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-black transition shadow flex items-center gap-1.5 ${
+                    totalFiltrosPrendidos > 0
+                      ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                      : 'bg-slate-800 text-slate-200 hover:bg-slate-700 border border-slate-600'
+                  }`}
+                >
+                  🎛️ Criterios
+                  {totalFiltrosPrendidos > 0 && (
+                    <span className="bg-slate-950 text-amber-400 px-1.5 py-0.5 rounded-full text-[10px] font-mono">
+                      {totalFiltrosPrendidos}
+                    </span>
+                  )}
+                </button>
+                <button
+                  onClick={abrirComparativa}
+                  className="px-3.5 py-2 rounded-xl text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white transition shadow"
+                >
+                  🌐 Comparativa Todas vs Matriz
+                </button>
+              </>
+            )}
+            {paso === 'COMPARATIVA' && (
+              <button
+                onClick={() => setPaso('EXISTENCIAS')}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
+              >
+                ← Volver a Pedidos
+              </button>
+            )}
+            <button onClick={cerrarYResetear} className="text-slate-400 hover:text-white text-xl transition px-1">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        {/* ============================================================ */}
+        {/* PANTALLA EXTRA: COMPARATIVA GLOBAL TODAS LAS SUCURSALES VS MATRIZ */}
+        {/* ============================================================ */}
+        {paso === 'COMPARATIVA' && (
+          <div className="flex-1 flex flex-col min-h-0 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b0f19] p-3.5 rounded-xl border border-[#1e293b] shrink-0">
+              <div className="flex-1 min-w-[240px]">
+                <input
+                  type="text"
+                  value={busquedaComp}
+                  onChange={(e) => setBusquedaComp(e.target.value)}
+                  placeholder="Buscar por clave, producto o ubicación de Matriz..."
+                  className="w-full bg-[#131b2c] border border-slate-700 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={soloStockMatrizComp}
+                  onChange={(e) => setSoloStockMatrizComp(e.target.checked)}
+                  className="accent-cyan-400"
+                />
+                Solo con existencia en Matriz
+              </label>
+
+              <div className="text-xs text-slate-400 font-mono">
+                Total: <strong className="text-white">{comparativaFiltrada.length}</strong> productos
+              </div>
+
+              <button
+                onClick={exportarComparativaExcel}
+                disabled={cargandoComp || comparativaFiltrada.length === 0}
+                className="px-4 py-2.5 rounded-xl text-xs font-black bg-emerald-600 hover:bg-emerald-500 text-white transition disabled:opacity-40"
+              >
+                📊 Exportar Comparativa a Excel
+              </button>
+            </div>
+
+            {errorComp && (
+              <div className="bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs p-3 rounded-xl">
+                ❌ {errorComp}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-auto border border-[#1e293b] rounded-xl bg-[#0b0f19]">
+              {cargandoComp ? (
+                <div className="py-20 text-center text-xs text-cyan-400 font-bold animate-pulse">
+                  ⏳ Consultando existencias de MATRIZ y las 8 sucursales en paralelo...
+                </div>
+              ) : (
+                <table className="w-full text-left text-xs whitespace-nowrap">
+                  <thead className="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-[#1e293b] z-10">
+                    <tr>
+                      <th className="p-3">Clave</th>
+                      <th className="p-3">Producto</th>
+                      <th className="p-3 text-center bg-cyan-950/60 text-cyan-300 border-x border-cyan-500/30">
+                        MATRIZ
+                      </th>
+                      {SUCURSALES.map((s) => (
+                        <th key={s.codigo} className="p-3 text-center">
+                          {s.codigo}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e293b]">
+                    {comparativaVisible.length === 0 ? (
+                      <tr>
+                        <td colSpan={3 + SUCURSALES.length} className="p-8 text-center text-slate-500">
+                          No hay productos que coincidan con la búsqueda.
+                        </td>
+                      </tr>
+                    ) : (
+                      comparativaVisible.map((row) => {
+                        const stockM = row.existencias.MATRIZ ?? 0;
+                        return (
+                          <tr key={row.clave} className="hover:bg-slate-800/40">
+                            <td className="p-3 font-mono text-slate-400">{row.clave}</td>
+                            <td className="p-3 max-w-[260px] truncate" title={row.desc}>
+                              <span className="font-bold text-white">{row.desc}</span>
+                            </td>
+                            <td className="p-3 text-center font-mono font-black bg-cyan-950/30 border-x border-cyan-500/20">
+                              <span className={stockM > 0 ? 'text-[#00f0b5]' : 'text-slate-500'}>
+                                {stockM}
+                              </span>
+                            </td>
+                            {SUCURSALES.map((s) => {
+                              const val = row.existencias[s.codigo] ?? 0;
+                              return (
+                                <td key={s.codigo} className="p-3 text-center font-mono font-bold">
+                                  <span
+                                    className={
+                                      val < 0
+                                        ? 'text-rose-400'
+                                        : val === 0
+                                        ? 'text-slate-600'
+                                        : 'text-slate-200'
+                                    }
+                                  >
+                                    {val}
+                                  </span>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {comparativaFiltrada.length > 200 && (
+              <p className="text-[11px] text-slate-400 text-right shrink-0">
+                Mostrando los primeros 200 de {comparativaFiltrada.length} productos (al exportar a Excel se descargan todos).
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* PANTALLA 1: EXISTENCIAS + SELECTOR DE DÍAS */}
+        {/* ============================================================ */}
+        {paso === 'EXISTENCIAS' && (
+          <div className="flex-1 flex flex-col min-h-0 space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-end bg-[#0b0f19] p-4 rounded-xl border border-[#1e293b]">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  Sucursal Destino:
+                </label>
+                <select
+                  value={sucursal}
+                  onChange={(e) => setSucursal(e.target.value)}
+                  disabled={cargandoDatos}
+                  className="w-full bg-[#131b2c] border border-slate-700 rounded-xl p-2.5 text-xs text-white font-bold focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                >
+                  {SUCURSALES.map((s) => (
+                    <option key={s.codigo} value={s.codigo}>
+                      {s.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  Días a Surtir:
+                </label>
+                <div className="flex items-center gap-1.5">
+                  {OPCIONES_DIAS.map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setDiasCobertura(d)}
+                      className={`px-2.5 py-2 rounded-lg text-xs font-black border transition ${
+                        diasCobertura === d
+                          ? 'bg-cyan-500 text-slate-950 border-cyan-400'
+                          : 'bg-[#131b2c] text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {d}d
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={1}
+                    max={90}
+                    value={diasCobertura}
+                    onChange={(e) => setDiasCobertura(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    title="Días personalizados"
+                    className="w-14 text-center bg-[#131b2c] border border-slate-700 rounded-lg py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                  Buscar clave, producto o ubicación:
+                </label>
+                <input
+                  type="text"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  placeholder="Ej. 750630, ZOTE, K23..."
+                  className="w-full bg-[#131b2c] border border-slate-700 rounded-xl p-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 bg-[#131b2c] px-3 py-2 rounded-xl border border-[#1e293b]">
+                <div className="text-[11px] text-slate-300">
+                  <div>
+                    Faltantes: <span className="font-black text-amber-400 font-mono">{itemsConFaltante.length}</span>
+                  </div>
+                  <div>
+                    Surtibles: <span className="font-black text-[#00f0b5] font-mono">{itemsPorSurtir.length}</span>
+                  </div>
+                </div>
+                <label className="flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={soloFaltantes}
+                    onChange={(e) => setSoloFaltantes(e.target.checked)}
+                    className="accent-cyan-400"
+                  />
+                  Solo faltantes
+                </label>
+              </div>
+            </div>
+
+            {errorCarga && (
+              <div className="bg-rose-500/10 border border-rose-500/40 text-rose-300 text-xs p-3 rounded-xl">
+                ❌ {errorCarga}
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto border border-[#1e293b] rounded-xl bg-[#0b0f19]">
+              {cargandoDatos ? (
+                <div className="py-16 text-center text-xs text-cyan-400 font-bold animate-pulse">
+                  ⏳ Cargando catálogo completo de {sucursal} y cruzando con MATRIZ...
+                </div>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-[#1e293b]">
+                    <tr>
+                      <th className="p-3">Ubic. Matriz</th>
+                      <th className="p-3">Código / Producto</th>
+                      <th className="p-3 text-center">Vta/Mes</th>
+                      <th className="p-3 text-center">Exist. Suc</th>
+                      <th className="p-3 text-center">Mín / Máx ({diasCobertura}d)</th>
+                      <th className="p-3 text-center">Faltante</th>
+                      <th className="p-3 text-center">Stock Matriz</th>
+                      <th className="p-3 text-center">A Surtir</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#1e293b]">
+                    {listaVisible.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="p-8 text-center text-slate-500">
+                          No hay productos que coincidan con el filtro actual.
+                        </td>
+                      </tr>
+                    ) : (
+                      listaVisible.map((item) => (
+                        <tr
+                          key={item.clave}
+                          className={`hover:bg-slate-800/40 ${item.requiere ? 'bg-amber-500/5' : 'opacity-60'}`}
+                        >
+                          <td className="p-3 font-mono font-bold text-[#00f0b5]">{item.ubicacion}</td>
+                          <td className="p-3">
+                            <span className="block font-bold text-white">{item.desc}</span>
+                            <span className="text-[10px] font-mono text-slate-400 flex items-center gap-1.5">
+                              <span>{item.clave}</span>
+                              <span>{item.estatusCat}</span>
+                              <span>{item.emp}</span>
+                              {item.mer && <span>{item.mer}</span>}
+                              {item.volVal && (
+                                <span className="px-1 rounded bg-slate-800 text-cyan-300 font-bold">
+                                  {item.volVal}
+                                </span>
+                              )}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center font-mono text-cyan-300">
+                            {item.usaVentas ? item.ventaMensualCalc.toFixed(1) : '-'}
+                          </td>
+                          <td className="p-3 text-center font-mono font-black text-sm">
+                            <span className={item.requiere ? 'text-rose-400' : 'text-emerald-400'}>
+                              {item.existencia}
+                            </span>
+                            {item.esNegativa && (
+                              <span className="block text-[9px] text-rose-400 font-bold uppercase">
+                                Revisar inv.
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-3 text-center font-mono">
+                            <span className="text-slate-200 font-bold">
+                              {item.minimoCalc} / {item.metaStock}
+                            </span>
+                            <span className="block text-[9px] text-slate-400">
+                              Frac x{item.frac} · {Math.round(item.abas * 100)}%
+                            </span>
+                          </td>
+                          <td className="p-3 text-center font-mono text-amber-300 font-bold">
+                            {item.requiere ? item.faltante : '-'}
+                          </td>
+                          <td className="p-3 text-center font-mono font-bold text-slate-200">
+                            {item.stockMatriz}
+                          </td>
+                          <td className="p-3 text-center">
+                            {item.estadoStock === 'COMPLETO' && (
+                              <span className="px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 font-mono font-black">
+                                +{item.surtible} PZ
+                              </span>
+                            )}
+                            {item.estadoStock === 'PARCIAL' && (
+                              <span className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 font-mono font-black">
+                                +{item.surtible} (Parcial)
+                              </span>
+                            )}
+                            {item.estadoStock === 'SIN_STOCK' && (
+                              <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 text-[10px] font-bold">
+                                Sin stock Matriz
+                              </span>
+                            )}
+                            {item.estadoStock === 'OK' && (
+                              <span className="text-[10px] text-emerald-400 font-bold">OK</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              )}
+            </div>
+
+            {listaFiltrada.length > 200 && (
+              <p className="text-[11px] text-slate-400 text-right">
+                Mostrando los primeros 200 de {listaFiltrada.length} productos (al pasar a revisión se incluyen todos los surtibles).
+              </p>
+            )}
+
+            <div className="flex justify-end gap-3 pt-1 shrink-0">
+              <button
+                onClick={cerrarYResetear}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={iniciarGeneracion}
+                disabled={cargandoDatos || itemsPorSurtir.length === 0}
+                className="px-6 py-2.5 rounded-xl text-xs font-black bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition shadow-lg disabled:opacity-40"
+              >
+                👁️ Revisar Pedido a Surtir ({itemsPorSurtir.length} productos)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* PANTALLA 2: BARRA DE CARGA */}
+        {/* ============================================================ */}
+        {paso === 'CARGANDO' && (
+          <div className="py-16 flex flex-col items-center justify-center space-y-5">
+            <div className="text-5xl animate-bounce">📦</div>
+            <h4 className="text-sm font-black text-cyan-400 uppercase tracking-wider">{mensajeCarga}</h4>
+            <div className="w-full max-w-md bg-slate-800 rounded-full h-4 overflow-hidden border border-slate-700 p-0.5">
+              <div
+                className="bg-gradient-to-r from-cyan-500 to-[#00f0b5] h-full rounded-full transition-all duration-300"
+                style={{ width: `${progreso}%` }}
+              ></div>
+            </div>
+            <span className="text-2xl font-black font-mono text-white">{progreso}%</span>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
+        {/* ============================================================ */}
+        {paso === 'PEDIDO' && (
+          <div className="flex-1 flex flex-col min-h-0 space-y-4">
+
+            <div className="flex flex-wrap justify-between items-center bg-[#0b0f19] p-3 rounded-xl border border-cyan-500/30 gap-2 shrink-0">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-black font-mono text-cyan-400 bg-cyan-500/10 px-3 py-1 rounded-lg border border-cyan-500/30">
+                  {folioGenerado}
+                </span>
+                <span className="text-xs font-bold text-white">
+                  MATRIZ → {sucursal} ({diasCobertura} días)
+                </span>
+              </div>
+              <div className="flex items-center gap-4 text-xs text-slate-400 font-bold">
+                <span>
+                  Productos a surtir: <strong className="text-[#00f0b5]">{pedidoGenerado.length}</strong>
+                </span>
+                <span>
+                  Piezas totales: <strong className="text-cyan-400 font-mono">{totalPiezasPedido}</strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="bg-[#0b0f19] p-3 rounded-xl border border-[#00f0b5]/30 space-y-2 shrink-0 max-h-36 overflow-y-auto">
+              <span className="text-[10px] font-black text-[#00f0b5] uppercase tracking-wider block">
+                📍 Dispersión Rápida por Zona / Pasillo (Ubicación Matriz)
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {zonasUnicas.map((zona) => (
+                  <div key={zona} className="flex items-center gap-2 bg-[#131b2c] p-2 rounded-lg border border-[#1e293b]">
+                    <span className="text-xs font-black font-mono text-amber-400 px-2 py-1 bg-amber-500/10 rounded">
+                      Zona {zona}
+                    </span>
+                    <select
+                      onChange={(e) => asignarPorZona(zona, e.target.value)}
+                      defaultValue=""
+                      className="flex-1 bg-[#0b0f19] border border-slate-700 rounded-lg p-1.5 text-xs text-white focus:outline-none focus:border-[#00f0b5]"
+                    >
+                      <option value="">Asignar surtidor...</option>
+                      {surtidores.map((s, idx) => {
+                        const nombre = typeof s === 'string' ? s : s.nombre;
+                        return (
+                          <option key={idx} value={nombre}>
+                            {nombre}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto border border-[#1e293b] rounded-xl bg-[#0b0f19]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-[#1e293b]">
+                  <tr>
+                    <th className="p-3">Ubicación</th>
+                    <th className="p-3">Producto</th>
+                    <th className="p-3 text-center">Cant. Surtir</th>
+                    <th className="p-3">Surtidor Asignado</th>
+                    <th className="p-3 text-center">Quitar</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#1e293b]">
+                  {pedidoGenerado.map((item) => {
+                    const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
+                    return (
+                      <tr key={item.clave} className="hover:bg-slate-800/40">
+                        <td className="p-3 font-mono font-black text-[#00f0b5]">{item.ubicacion}</td>
+                        <td className="p-3">
+                          <span className="block font-bold text-white">{item.desc}</span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {item.clave} · Frac x{item.frac} · Matriz: {item.stockMatriz} · Suc: {item.existencia}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center">
+                          <input
+                            type="number"
+                            min={1}
+                            step={item.frac}
+                            value={item.cantSolicitada}
+                            onChange={(e) => actualizarCantidad(item.clave, e.target.value)}
+                            onBlur={() => normalizarCantidad(item.clave)}
+                            title={
+                              excedeMatriz
+                                ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
+                                : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz}`
+                            }
+                            className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
+                              excedeMatriz
+                                ? 'border-amber-400 text-amber-300 focus:border-amber-300'
+                                : 'border-slate-700 focus:border-cyan-400'
+                            }`}
+                          />
+                        </td>
+                        <td className="p-3">
+                          <select
+                            value={item.surtidorAsignado}
+                            onChange={(e) => asignarIndividual(item.clave, e.target.value)}
+                            className={`w-full bg-[#131b2c] border rounded-lg p-1.5 text-xs font-bold focus:outline-none ${
+                              item.surtidorAsignado ? 'border-[#00f0b5] text-[#00f0b5]' : 'border-slate-700 text-slate-400'
+                            }`}
+                          >
+                            <option value="">-- Libre --</option>
+                            {surtidores.map((s, idx) => {
+                              const nombre = typeof s === 'string' ? s : s.nombre;
+                              return (
+                                <option key={idx} value={nombre}>
+                                  {nombre}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </td>
+                        <td className="p-3 text-center">
+                          <button
+                            onClick={() => eliminarRenglon(item.clave)}
+                            className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
+                          >
+                            🗑️
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap justify-between items-center gap-2 pt-2 shrink-0">
+              <button
+                onClick={() => setPaso('EXISTENCIAS')}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-700 text-slate-300 hover:bg-slate-800"
+              >
+                ← Volver
+              </button>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={imprimirPDF}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition"
+                >
+                  📄 PDF
+                </button>
+                <button
+                  onClick={exportarExcel}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                >
+                  📊 Excel
+                </button>
+                <button
+                  onClick={imprimirTicket}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white transition"
+                >
+                  🖨️ Ticket 80mm
+                </button>
+                <button
+                  onClick={confirmarDispersion}
+                  className="px-6 py-2.5 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition shadow-lg"
+                >
+                  🚀 Dispersar a Surtidores
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ============================================================ */}
+        {/* PANTALLA PEQUEÑA: SWITCHES DE CRITERIOS DEL EXCEL */}
+        {/* ============================================================ */}
+        {mostrarFiltros && (
+          <div className="fixed inset-0 bg-black/75 flex items-center justify-center z-[60] p-4 backdrop-blur-xs">
+            <div className="bg-[#0f172a] border border-cyan-500/50 w-full max-w-2xl rounded-2xl p-5 shadow-2xl max-h-[85vh] flex flex-col">
+              <div className="flex justify-between items-center border-b border-slate-800 pb-3 mb-4">
+                <div>
+                  <h4 className="text-sm font-black text-white uppercase">
+                    🎛️ Filtros de Criterios (Excel Pedido Automático)
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Prende los switches que quieras incluir en el pedido. Si todos están apagados en un grupo, pasan todos.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setMostrarFiltros(false)}
+                  className="text-slate-400 hover:text-white text-lg px-1"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto space-y-4 pr-1">
+                {[
+                  { key: 'estatus', titulo: 'Estatus' },
+                  { key: 'emp', titulo: 'Empaque (Emp)' },
+                  { key: 'mer', titulo: 'Mercado / Marca (Mer)' },
+                  { key: 'volVal', titulo: 'Volumen / Valor (Vol/Val)' },
+                ].map((seccion) => (
+                  <div key={seccion.key} className="bg-[#131b2c] p-3 rounded-xl border border-slate-800">
+                    <span className="block text-[10px] font-black text-cyan-400 uppercase tracking-wider mb-2.5">
+                      {seccion.titulo}
+                    </span>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {CRITERIOS_EXCEL[seccion.key].map((c) => {
+                        const prendido = !!filtrosActivos[seccion.key][c.id];
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => toggleSwitch(seccion.key, c.id)}
+                            className={`flex items-center justify-between gap-2 p-2 rounded-lg border text-left transition ${
+                              prendido
+                                ? 'bg-cyan-500/15 border-cyan-400 text-white'
+                                : 'bg-[#0b0f19] border-slate-800 text-slate-400 hover:border-slate-600'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5 text-xs font-bold truncate">
+                              <span className="text-sm">{c.icono}</span>
+                              <span className="truncate">{c.label}</span>
+                            </span>
+                            <span
+                              className={`w-8 h-4 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                                prendido ? 'bg-[#00f0b5] justify-end' : 'bg-slate-700 justify-start'
+                              }`}
+                            >
+                              <span className="w-3 h-3 rounded-full bg-white shadow" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-between items-center pt-3 mt-3 border-t border-slate-800">
+                <button
+                  onClick={limpiarFiltros}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-400 hover:bg-rose-500/10 transition"
+                >
+                  Apagar todos
+                </button>
+                <button
+                  onClick={() => setMostrarFiltros(false)}
+                  className="px-5 py-2 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition"
+                >
+                  Aplicar Filtros ({totalFiltrosPrendidos})
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}

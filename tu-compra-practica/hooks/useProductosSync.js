@@ -1,43 +1,47 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { initialProductosData } from '../models/LogisticaModel';
+import { useState, useEffect, useRef } from 'react';
 
 export function useProductosSync() {
-    const [productos, setProductos] = useState(initialProductosData);
+  const [productos, setProductos] = useState([]);
+  const guardandoRef = useRef(false);
 
-    // Consulta automática a la base de datos central (API)
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const res = await fetch('/api/productos');
-                if (res.ok) {
-                    const data = await res.json();
-                    setProductos(data);
-                }
-            } catch (e) {
-                console.error("Error conectando a la base de datos", e);
-            }
-        };
-        
-        fetchData(); // Trae los datos al abrir la pantalla
-        const interval = setInterval(fetchData, 1000); // Sincroniza cada segundo en vivo
-        
-        return () => clearInterval(interval);
-    }, []);
-
-    // Función para guardar en la base de datos
-    const updateProductos = async (nuevosProductos) => {
-        setProductos(nuevosProductos); // Actualiza la pantalla local de inmediato
-        try {
-            await fetch('/api/productos', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(nuevosProductos)
-            });
-        } catch (e) {
-            console.error("Error guardando en el servidor central", e);
+  useEffect(() => {
+    const fetchData = async () => {
+      if (guardandoRef.current) return;
+      try {
+        const res = await fetch('/api/productos', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && !guardandoRef.current) {
+            setProductos(data);
+          }
         }
+      } catch (e) {
+        console.error('Error conectando a la base de datos', e);
+      }
     };
 
-    return { productos, updateProductos };
+    fetchData();
+    const interval = setInterval(fetchData, 1500);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const updateProductos = async (nuevosProductos) => {
+    guardandoRef.current = true;
+    setProductos(nuevosProductos);
+    try {
+      await fetch('/api/productos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nuevosProductos),
+      });
+    } catch (e) {
+      console.error('Error guardando en el servidor central', e);
+    } finally {
+      guardandoRef.current = false;
+    }
+  };
+
+  return { productos, updateProductos };
 }
