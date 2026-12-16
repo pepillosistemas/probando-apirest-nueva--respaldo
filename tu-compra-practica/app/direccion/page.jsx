@@ -2,12 +2,33 @@
 import React, { useState, useEffect } from 'react';
 import { useDireccionController } from '../../controllers/useDireccionController';
 import PedidosAutomaticosModal from '../../components/PedidosAutomaticosModal';
+import RecibosHistorialModal from '../../components/RecibosHistorialModal';
+
 
 export default function DireccionView() {
   const [isMounted, setIsMounted] = useState(false);
   const [isMonitorOpen, setIsMonitorOpen] = useState(false);
   const [showPersonalModal, setShowPersonalModal] = useState(false);
   const [showPedidosModal, setShowPedidosModal] = useState(false);
+  const [showRecibosModal, setShowRecibosModal] = useState(false);
+  
+  // --- PEGA AQUÍ EL BLOQUE A ---
+  const PIN_MAESTRO = '2026'; // Cambia este número por tu PIN secreto
+  const [accesoDireccion, setAccesoDireccion] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [errorPin, setErrorPin] = useState('');
+
+  const handleValidarPin = (e) => {
+    e.preventDefault();
+    if (pinInput === PIN_MAESTRO) {
+      sessionStorage.setItem('tcp_dir_auth', 'ok');
+      setAccesoDireccion(true);
+      setErrorPin('');
+    } else {
+      setErrorPin('PIN Maestro incorrecto.');
+      setPinInput('');
+    }
+  };
 
   const {
     productos, pedidosCompletados, tasaIncidencias, mejorSurtidor,
@@ -23,9 +44,54 @@ export default function DireccionView() {
 
   useEffect(() => {
     setIsMounted(true);
+    if (typeof window !== 'undefined' && sessionStorage.getItem('tcp_dir_auth') === 'ok') {
+      setAccesoDireccion(true);
+    }
   }, []);
 
   if (!isMounted) return <div className="flex-1 bg-[#0b0f19] h-screen"></div>;
+
+  if (!accesoDireccion) {
+    return (
+      <div className="flex-1 flex flex-col bg-[#0b0f19] min-h-screen items-center justify-center p-4">
+        <form
+          onSubmit={handleValidarPin}
+          className="bg-[#131b2c] border border-cyan-500/40 rounded-2xl p-8 max-w-sm w-full shadow-2xl text-center"
+        >
+          <div className="text-5xl mb-3">🔐</div>
+          <h2 className="text-2xl font-black text-white mb-1">Panel Dirección</h2>
+          <p className="text-xs text-slate-400 mb-6">
+            Acceso restringido. Ingresa el PIN Maestro para continuar.
+          </p>
+
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={8}
+            autoFocus
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+            placeholder="••••"
+            className="w-full bg-[#0b0f19] border-2 border-slate-700 rounded-xl p-4 text-white font-mono text-2xl text-center tracking-widest focus:outline-none focus:border-cyan-400 mb-4"
+          />
+
+          {errorPin && (
+            <div className="mb-4 text-rose-400 font-bold text-xs bg-rose-600/20 p-2 rounded animate-pulse">
+              {errorPin}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={pinInput.length === 0}
+            className="w-full bg-cyan-500 hover:bg-cyan-400 disabled:bg-slate-700 disabled:text-slate-500 text-slate-950 font-black rounded-xl p-4 transition shadow-lg"
+          >
+            DESBLOQUEAR PANEL
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#0b0f19] font-sans text-white relative">
@@ -55,6 +121,14 @@ export default function DireccionView() {
           >
             <span className="text-lg mr-2">⚙️</span>
             <span className="text-[10px] uppercase tracking-wider hidden sm:inline">Centro de Control</span>
+          </button>
+
+          <button
+            onClick={() => setShowRecibosModal(true)}
+            className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold p-2.5 rounded-xl transition shadow flex items-center border border-emerald-500/50"
+          >
+            <span className="text-lg mr-2">🏪</span>
+            <span className="text-[10px] uppercase tracking-wider hidden sm:inline">Recibos e Historial</span>
           </button>
         </div>
       </div>
@@ -209,6 +283,11 @@ export default function DireccionView() {
         surtidores={surtidores}
         foliosCount={foliosCount}
         onDispersar={dispersarPedidoAutomatico}
+      />
+      <RecibosHistorialModal
+        isOpen={showRecibosModal}
+        onClose={() => setShowRecibosModal(false)}
+        productos={productos}
       />
 
       {/* MODAL PERSONAL (CON 3 COLUMNAS: SURTIDORES, AUDITORES Y CHOFERES) */}

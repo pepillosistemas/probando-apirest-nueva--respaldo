@@ -59,7 +59,13 @@ export default function MainLayout({ children }) {
                   <span className="text-base">🚐</span>
                   <span>Entrega a Tienda (Chofer)</span>
                 </Link>
-                
+
+                {/* NUEVO ENLACE A RECIBO SUCURSAL */}
+                <Link href="/recibo-sucursal" onClick={() => setIsSidebarOpen(false)} className="px-3.5 py-3 rounded-lg text-xs transition bg-[#1e293b] text-slate-300 hover:bg-emerald-500 hover:text-slate-900 font-bold flex items-center space-x-3">
+                  <span className="text-base">🏪</span>
+                  <span>Recibo Sucursal</span>
+                </Link>
+ 
                 <Link href="/direccion" onClick={() => setIsSidebarOpen(false)} className="px-3.5 py-3 rounded-lg text-xs transition bg-[#1e293b] text-slate-300 hover:bg-cyan-400 hover:text-slate-900 font-bold flex items-center space-x-3">
                   <span className="text-base">📊</span>
                   <span>Panel Dirección</span>
