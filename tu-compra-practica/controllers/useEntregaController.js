@@ -26,20 +26,55 @@ export function useEntregaController(folioActivo) {
   const itemsActivos = productos.filter(p => p.folio === folioActivo && (p.cantEmbarque || 0) > 0);
   const entregadosCount = itemsActivos.filter(p => (p.cantEntrega || 0) >= p.cantEmbarque).length;
 
+  const extraerClaves = (valor) => {
+    if (!valor) return [];
+    if (Array.isArray(valor)) {
+      return valor.flatMap((v) =>
+        typeof v === 'object' && v !== null
+          ? [v.clave, v.codigo, v.codigo_barras, v.codigoBarras, v.ean, v.upc].filter(Boolean)
+          : [v]
+      );
+    }
+    if (typeof valor === 'string') {
+      const texto = valor.trim();
+      if (texto.startsWith('[') || texto.startsWith('{')) {
+        try {
+          return extraerClaves(JSON.parse(texto));
+        } catch {}
+      }
+      return texto.split(/[\s,;|/]+/).filter(Boolean);
+    }
+    return [String(valor)];
+  };
+
   const handleScanCode = (code) => {
-    const item = itemsActivos.find(p => p.clave === code || p.cajaEmpaque === code);
-    
-    if (!item) { 
-      setDuplicateError(`¡ERROR!: El código o caja ${code} no viene en este viaje.`); 
-      return false; 
+    if (!code) return false;
+    const codigoLimpio = String(code).trim().toUpperCase();
+
+    const item = itemsActivos.find((p) => {
+      const permitidas = [
+        p.clave,
+        p.cajaEmpaque,
+        ...extraerClaves(p.clavesAlternas || p.claves_alternas),
+        ...extraerClaves(p.presentaciones),
+      ]
+        .filter(Boolean)
+        .map((c) => String(c).trim().toUpperCase());
+
+      return permitidas.includes(codigoLimpio);
+    });
+
+    if (!item) {
+      setDuplicateError(`¡ERROR!: El código o caja ${codigoLimpio} no viene en este viaje.`);
+      return false;
     }
-    if ((item.cantEntrega || 0) >= item.cantEmbarque) { 
-      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya fue bajado en la tienda 🏪.`); 
-      return false; 
+    if ((item.cantEntrega || 0) >= item.cantEmbarque) {
+      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya fue bajado en la tienda 🏪.`);
+      return false;
     }
-    
-    setDuplicateError(''); 
-    setCurrentItem(item); 
+
+    setDuplicateError('');
+    setCurrentItem(item);
     return true;
   };
 
