@@ -67,22 +67,55 @@ export function useEmbarqueController(usuarioActual, folioActivo) { // RECIBE AM
     return acc;
   }, {}));
 
- const handleScanCode = (code) => {
+const extraerClaves = (valor) => {
+    if (!valor) return [];
+    if (Array.isArray(valor)) {
+      return valor.flatMap((v) =>
+        typeof v === 'object' && v !== null
+          ? [v.clave, v.codigo, v.codigo_barras, v.codigoBarras, v.ean, v.upc].filter(Boolean)
+          : [v]
+      );
+    }
+    if (typeof valor === 'string') {
+      const texto = valor.trim();
+      if (texto.startsWith('[') || texto.startsWith('{')) {
+        try {
+          return extraerClaves(JSON.parse(texto));
+        } catch {}
+      }
+      return texto.split(/[\s,;|/]+/).filter(Boolean);
+    }
+    return [String(valor)];
+  };
+
+  const handleScanCode = (code) => {
     if (!code) return false;
-    const codigoLimpio = code.trim();
-    const item = itemsActivos.find(p => p.clave === codigoLimpio || p.cajaEmpaque === codigoLimpio);
-    
-    if (!item) { 
-      setDuplicateError(`¡ERROR!: El código o caja ${codigoLimpio} no existe o no ha sido auditado.`); 
-      return false; 
+    const codigoLimpio = String(code).trim().toUpperCase();
+
+    const item = itemsActivos.find((p) => {
+      const permitidas = [
+        p.clave,
+        p.cajaEmpaque,
+        ...extraerClaves(p.clavesAlternas || p.claves_alternas),
+        ...extraerClaves(p.presentaciones),
+      ]
+        .filter(Boolean)
+        .map((c) => String(c).trim().toUpperCase());
+
+      return permitidas.includes(codigoLimpio);
+    });
+
+    if (!item) {
+      setDuplicateError(`¡ERROR!: El código o caja ${codigoLimpio} no existe o no ha sido auditado.`);
+      return false;
     }
-    if ((item.cantEmbarque || 0) >= item.cantAuditoria) { 
-      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya está arriba del camión 🚚.`); 
-      return false; 
+    if ((item.cantEmbarque || 0) >= item.cantAuditoria) {
+      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya está arriba del camión 🚚.`);
+      return false;
     }
-    
-    setDuplicateError(''); 
-    setCurrentItem(item); 
+
+    setDuplicateError('');
+    setCurrentItem(item);
     return true;
   };
   

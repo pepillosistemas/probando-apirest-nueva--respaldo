@@ -83,12 +83,55 @@ export function useAuditoriaController(folioActivo) {
   const incidenciasGlobales = productos.filter(p => p.estatus === 'NO_SURTIDO' || p.estatus === 'ENTARIMADO');
   const auditadosActivos = itemsActivos.filter(p => (p.cantAuditoria || 0) > 0); // Modificado para incluir parciales
 
+  const extraerClaves = (valor) => {
+    if (!valor) return [];
+    if (Array.isArray(valor)) {
+      return valor.flatMap((v) =>
+        typeof v === 'object' && v !== null
+          ? [v.clave, v.codigo, v.codigo_barras, v.codigoBarras, v.ean, v.upc].filter(Boolean)
+          : [v]
+      );
+    }
+    if (typeof valor === 'string') {
+      const texto = valor.trim();
+      if (texto.startsWith('[') || texto.startsWith('{')) {
+        try {
+          return extraerClaves(JSON.parse(texto));
+        } catch {}
+      }
+      return texto.split(/[\s,;|/]+/).filter(Boolean);
+    }
+    return [String(valor)];
+  };
+
   const handleScanCode = (code) => {
-    registrarActividad(); 
-    const item = itemsActivos.find(p => p.clave === code || p.ubicacion === code);
-    if (!item) { setDuplicateError(`¡ERROR!: El código ${code} no existe en el folio ${folioActivo}`); return false; }
-    if ((item.cantAuditoria || 0) >= item.cantSolicitada) { setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya ha sido auditado por completo.`); return false; }
-    setDuplicateError(''); setCurrentItem(item); return true;
+    registrarActividad();
+    const limpio = String(code || '').trim().toUpperCase();
+
+    const item = itemsActivos.find((p) => {
+      const permitidas = [
+        p.clave,
+        p.ubicacion,
+        ...extraerClaves(p.clavesAlternas || p.claves_alternas),
+        ...extraerClaves(p.presentaciones),
+      ]
+        .filter(Boolean)
+        .map((c) => String(c).trim().toUpperCase());
+
+      return limpio && permitidas.includes(limpio);
+    });
+
+    if (!item) {
+      setDuplicateError(`¡ERROR!: El código ${code} no existe en el folio ${folioActivo}`);
+      return false;
+    }
+    if ((item.cantAuditoria || 0) >= item.cantSolicitada) {
+      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya ha sido auditado por completo.`);
+      return false;
+    }
+    setDuplicateError('');
+    setCurrentItem(item);
+    return true;
   };
 
   const handleConfirmCantidad = (cantidad) => {
