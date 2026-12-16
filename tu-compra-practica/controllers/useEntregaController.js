@@ -64,17 +64,17 @@ export function useEntregaController(folioActivo) {
       return permitidas.includes(codigoLimpio);
     });
 
-    if (!item) {
-      setDuplicateError(`¡ERROR!: El código o caja ${codigoLimpio} no viene en este viaje.`);
-      return false;
+    if (!item) { 
+      setDuplicateError(`¡ERROR!: El código o caja ${codigoLimpio} no viene en este viaje.`); 
+      return false; 
     }
-    if ((item.cantEntrega || 0) >= item.cantEmbarque) {
-      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya fue bajado en la tienda 🏪.`);
-      return false;
+    if ((item.cantEntrega || 0) >= item.cantEmbarque) { 
+      setDuplicateError(`¡ALERTA!: El producto ${item.clave} ya fue bajado en la tienda 🏪.`); 
+      return false; 
     }
-
-    setDuplicateError('');
-    setCurrentItem(item);
+    
+    setDuplicateError(''); 
+    setCurrentItem(item); 
     return true;
   };
 
@@ -83,7 +83,7 @@ export function useEntregaController(folioActivo) {
     const cantEscrita = parseInt(cantidad);
     if (isNaN(cantEscrita) || cantEscrita <= 0) return false;
 
-    const cantMeta = currentItem.cantEmbarque; // La meta es lo que subió el de embarque
+    const cantMeta = currentItem.cantEmbarque;
     const yaEntregado = currentItem.cantEntrega || 0;
     const nuevoTotal = yaEntregado + cantEscrita;
 
