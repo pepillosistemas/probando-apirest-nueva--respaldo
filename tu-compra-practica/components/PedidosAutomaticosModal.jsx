@@ -541,6 +541,11 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     if (!ventana) return;
 
     const fecha = new Date().toLocaleString('es-MX');
+    const textoAjuste =
+      porcentajeVenta > 0
+        ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}% (${tipoAjusteVenta === 'INCREMENTO' ? 'Incremento' : 'Decremento'})`
+        : '0% (Sin ajuste)';
+
     const filasHtml = pedidoGenerado
       .map(
         (p, idx) => `
@@ -578,6 +583,11 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         </head>
         <body>
           <div class="header">
+          <div class="meta">
+                <strong>Origen:</strong> MATRIZ &rarr; <strong>Destino:</strong> ${sucursal}<br/>
+                <strong>Cobertura calculada:</strong> ${diasCobertura} días (Múltiplos Frac + % Abas)<br/>
+                <strong>Ajuste de venta:</strong> ${textoAjuste}
+              </div>
             <div>
               <h1>TU COMPRA PRÁCTICA — ORDEN DE SURTIDO</h1>
               <div class="meta">
@@ -635,6 +645,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     if (!ventana) return;
 
     const fecha = new Date().toLocaleString('es-MX');
+    
+    const textoAjuste =
+      porcentajeVenta > 0
+        ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}%`
+        : '0%';
+
     const filasHtml = pedidoGenerado
       .map(
         (p) => `
@@ -669,7 +685,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
           <div class="meta">
             <div>FOLIO: <strong>${folioGenerado}</strong></div>
             <div>ORIGEN: MATRIZ &rarr; DESTINO: <strong>${sucursal}</strong></div>
-            <div>COBERTURA: ${diasCobertura} DIAS</div>
+            <div>COBERTURA: ${diasCobertura} DIAS | AJUSTE: <strong>${textoAjuste}</strong></div>
             <div>FECHA: ${fecha}</div>
           </div>
           <table>
