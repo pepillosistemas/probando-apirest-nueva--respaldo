@@ -12,7 +12,14 @@ const SUCURSALES = [
   { codigo: 'SK SSB', nombre: 'SK SSB - San Sebastián' },
 ];
 
-const OPCIONES_DIAS = [7, 15, 20, 30];
+// Regla de redondeo: .5 o menor baja al entero; .6 o mayor sube al siguiente entero
+const redondearVentaEntera = (valor) => {
+  const n = Number(valor || 0);
+  if (n <= 0) return 0;
+  const entero = Math.floor(n);
+  const decimal = Number((n - entero).toFixed(4));
+  return decimal > 0.5 ? entero + 1 : entero;
+};
 
 const CRITERIOS_EXCEL = {
   estatus: [
@@ -76,6 +83,8 @@ const cumpleCriterios = (item, filtros) => {
 export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, foliosCount, onDispersar }) {
   const [sucursal, setSucursal] = useState('SK TAL');
   const [diasCobertura, setDiasCobertura] = useState(15);
+  const [tipoAjusteVenta, setTipoAjusteVenta] = useState('INCREMENTO'); // 'INCREMENTO' | 'DECREMENTO'
+  const [porcentajeVenta, setPorcentajeVenta] = useState(0); // 0 a 100
   const [paso, setPaso] = useState('EXISTENCIAS'); // 'EXISTENCIAS' | 'CARGANDO' | 'PEDIDO' | 'COMPARATIVA'
   const [progreso, setProgreso] = useState(0);
   const [mensajeCarga, setMensajeCarga] = useState('');
@@ -276,17 +285,24 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     URL.revokeObjectURL(url);
   };
 
-  // Recálculo automático con Fraccionamiento (Frac) y Porcentaje de Abasto (Abas)
+  // Recálculo automático con % de Incremento/Decremento, Vta/Mes entera y candado de Matriz
   const inventarioCalculado = useMemo(() => {
     const dias = Math.max(1, Number(diasCobertura) || 15);
+    const pct = Math.min(100, Math.max(0, Number(porcentajeVenta) || 0));
+    const factorVenta =
+      tipoAjusteVenta === 'INCREMENTO' ? 1 + pct / 100 : Math.max(0, 1 - pct / 100);
 
     return datosCrudos.map((item) => {
-      const ventaMensual = Number(item.ventaMensual || 0);
+      const ventaMensualRaw = Number(item.ventaMensual || 0);
       const ventaDiariaRaw = Number(item.ventaDiaria || 0);
 
-      // Prioriza venta_mensual (12 meses / 12) y respalda con venta_diaria
-      const ventaDiariaBase = ventaMensual > 0 ? ventaMensual / 30 : ventaDiariaRaw;
-      const usaVentas = ventaDiariaBase > 0;
+      // Venta mensual base con el incremento/decremento aplicado y redondeada a entero cerrado
+      const ventaMensualBase = ventaMensualRaw > 0 ? ventaMensualRaw : ventaDiariaRaw * 30;
+      const ventaMensualAjustada = ventaMensualBase * factorVenta;
+      const ventaMensualEntera = redondearVentaEntera(ventaMensualAjustada);
+
+      const ventaDiariaBase = ventaMensualEntera > 0 ? ventaMensualEntera / 30 : 0;
+      const usaVentas = ventaMensualBase > 0;
 
       // Fraccionamiento (múltiplo de surtido) y Porcentaje de Abasto (punto de reorden)
       const frac = Math.max(1, Number(item.frac || 1));
@@ -294,7 +310,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       const abas = abasRaw > 1 ? abasRaw / 100 : abasRaw > 0 ? abasRaw : 0.25;
 
       // Máximo redondeado hacia arriba al múltiplo exacto de Frac
-      const metaBase = usaVentas ? ventaDiariaBase * dias : Number(item.maximo || 0);
+      const metaBase = usaVentas ? ventaDiariaBase * dias : Number(item.maximo || 0) * factorVenta;
       const metaStock = metaBase > 0 ? Math.ceil(metaBase / frac) * frac : 0;
 
       // Mínimo = ROUND(Max * Abas)
@@ -306,16 +322,20 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       // Solo entra a pedido si la existencia de sucursal está en o por debajo del Mínimo (Abas)
       const requiere = metaStock > 0 && existenciaReal <= minimoCalc;
       const faltanteBruto = requiere ? Math.max(0, metaStock - existenciaReal) : 0;
-
-      // Faltante ajustado al múltiplo de Frac
       const faltante = faltanteBruto > 0 ? Math.ceil(faltanteBruto / frac) * frac : 0;
 
-      // Surtible real en múltiplos de Frac sin rebasar el stock disponible en MATRIZ
-      const disponibleMatriz = Math.max(0, Math.floor(item.stockMatriz));
-      const surtible =
-        requiere && disponibleMatriz >= frac
-          ? Math.floor(Math.min(faltante, disponibleMatriz) / frac) * frac
-          : 0;
+      // Candado de Matriz: si está en 0 no pide; si hay menos de lo requerido, pide lo disponible en Matriz
+      const disponibleMatriz = Math.max(0, Math.floor(Number(item.stockMatriz || 0)));
+      let surtible = 0;
+      if (requiere && disponibleMatriz > 0) {
+        if (disponibleMatriz >= faltante) {
+          surtible = faltante;
+        } else if (disponibleMatriz >= frac) {
+          surtible = Math.floor(disponibleMatriz / frac) * frac;
+        } else {
+          surtible = disponibleMatriz;
+        }
+      }
 
       let estadoStock = 'OK';
       if (requiere) {
@@ -329,7 +349,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         frac,
         abas,
         ventaDiariaBase,
-        ventaMensualCalc: ventaMensual > 0 ? ventaMensual : ventaDiariaRaw * 30,
+        ventaMensualCalc: ventaMensualEntera,
         usaVentas,
         metaStock,
         minimoCalc,
@@ -340,7 +360,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         estadoStock,
       };
     });
-  }, [datosCrudos, diasCobertura]);
+  }, [datosCrudos, diasCobertura, tipoAjusteVenta, porcentajeVenta]);
 
   // Aplica los switches de criterios del Excel
   const itemsConFaltante = useMemo(
@@ -495,7 +515,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       `"${(p.desc || '').replace(/"/g, '""')}"`,
       p.frac,
       `${Math.round(p.abas * 100)}%`,
-      p.ventaMensualCalc.toFixed(2),
+      p.ventaMensualCalc,
       p.existencia,
       p.stockMatriz,
       p.cantSolicitada,
@@ -729,7 +749,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                 : `Pedidos Automáticos (${diasCobertura} Días · Frac + % Abas)`}
             </h3>
             <p className="text-[11px] text-slate-400">
-              {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y criterios para calcular el resurtido contra stock de MATRIZ.'}
+              {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y ajuste de venta (%) para calcular el resurtido contra stock de MATRIZ.'}
               {paso === 'CARGANDO' && 'Paso 2: Filtrando productos surtibles...'}
               {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Exporta a PDF/Excel o dispersa.`}
               {paso === 'COMPARATIVA' && 'Vista completa de existencias por sucursal comparadas contra MATRIZ.'}
@@ -899,7 +919,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         )}
 
         {/* ============================================================ */}
-        {/* PANTALLA 1: EXISTENCIAS + SELECTOR DE DÍAS */}
+        {/* PANTALLA 1: EXISTENCIAS + SELECTOR DE DÍAS Y PORCENTAJE */}
         {/* ============================================================ */}
         {paso === 'EXISTENCIAS' && (
           <div className="flex-1 flex flex-col min-h-0 space-y-3">
@@ -922,34 +942,46 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                 </select>
               </div>
 
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
-                  Días a Surtir:
-                </label>
-                <div className="flex items-center gap-1.5">
-                  {OPCIONES_DIAS.map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setDiasCobertura(d)}
-                      className={`px-2.5 py-2 rounded-lg text-xs font-black border transition ${
-                        diasCobertura === d
-                          ? 'bg-cyan-500 text-slate-950 border-cyan-400'
-                          : 'bg-[#131b2c] text-slate-300 border-slate-700 hover:border-slate-500'
-                      }`}
-                    >
-                      {d}d
-                    </button>
-                  ))}
+              <div className="flex items-end gap-2">
+                <div className="w-20 shrink-0">
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                    Días:
+                  </label>
                   <input
                     type="number"
                     min={1}
                     max={90}
                     value={diasCobertura}
                     onChange={(e) => setDiasCobertura(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    title="Días personalizados"
-                    className="w-14 text-center bg-[#131b2c] border border-slate-700 rounded-lg py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-400"
+                    className="w-full text-center bg-[#131b2c] border border-slate-700 rounded-xl py-2.5 text-xs font-mono font-black text-cyan-300 focus:outline-none focus:border-cyan-400"
                   />
+                </div>
+
+                <div className="flex-1">
+                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                    Ajuste Venta (%):
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <select
+                      value={tipoAjusteVenta}
+                      onChange={(e) => setTipoAjusteVenta(e.target.value)}
+                      className="bg-[#131b2c] border border-slate-700 rounded-xl py-2.5 px-2 text-xs font-black text-white focus:outline-none focus:border-cyan-400"
+                    >
+                      <option value="INCREMENTO">+ Inc</option>
+                      <option value="DECREMENTO">- Dec</option>
+                    </select>
+                    <select
+                      value={porcentajeVenta}
+                      onChange={(e) => setPorcentajeVenta(Number(e.target.value))}
+                      className="flex-1 bg-[#131b2c] border border-slate-700 rounded-xl py-2.5 px-2 text-xs font-mono font-black text-[#00f0b5] focus:outline-none focus:border-cyan-400"
+                    >
+                      {Array.from({ length: 21 }, (_, i) => i * 5).map((p) => (
+                        <option key={p} value={p}>
+                          {p}%
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1040,8 +1072,8 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                               )}
                             </span>
                           </td>
-                          <td className="p-3 text-center font-mono text-cyan-300">
-                            {item.usaVentas ? item.ventaMensualCalc.toFixed(1) : '-'}
+                          <td className="p-3 text-center font-mono text-cyan-300 font-bold">
+                            {item.usaVentas ? item.ventaMensualCalc : '-'}
                           </td>
                           <td className="p-3 text-center font-mono font-black text-sm">
                             <span className={item.requiere ? 'text-rose-400' : 'text-emerald-400'}>
