@@ -9,6 +9,8 @@ export default function DireccionView() {
   const [isMounted, setIsMounted] = useState(false);
   const [isMonitorOpen, setIsMonitorOpen] = useState(false);
   const [showPersonalModal, setShowPersonalModal] = useState(false);
+  const [mostrarBorrarPedido, setMostrarBorrarPedido] = useState(false);
+  const [folioABorrar, setFolioABorrar] = useState('')
   const [showPedidosModal, setShowPedidosModal] = useState(false);
   const [showRecibosModal, setShowRecibosModal] = useState(false);
   
@@ -30,6 +32,18 @@ export default function DireccionView() {
     }
   };
 
+  const handleConfirmarBorrarPedido = () => {
+    if (!folioABorrar) return;
+    const confirmado = window.confirm(
+      `⚠️ ¿Estás seguro de borrar el pedido ${folioABorrar}?\n\nEsta acción eliminará todos sus productos y liberará el folio para volverlo a usar.`
+    );
+    if (!confirmado) return;
+
+    eliminarPedidoPorFolio(folioABorrar);
+    setFolioABorrar('');
+    setMostrarBorrarPedido(false);
+  };
+
   const {
     productos, pedidosCompletados, tasaIncidencias, mejorSurtidor,
     incidenciasTop = [], tiempoPromedio, surtidoresActivos, auditoresActivos,
@@ -39,7 +53,8 @@ export default function DireccionView() {
     choferes = [], nuevoChofer, nuevoPinChofer, setNuevoChofer, setNuevoPinChofer, handleAgregarChofer, eliminarChofer,
 
     foliosCount = 0, foliosActivos = [], folioSeleccionado, setFolioSeleccionado, surtidorSeleccionado, setSurtidorSeleccionado,
-    asignarPedidoASurtidor, desasignarPedido, dispersarPedidoAutomatico, estadoAsignaciones = []
+    asignarPedidoASurtidor, desasignarPedido, dispersarPedidoAutomatico, estadoAsignaciones = [],
+    eliminarPedidoPorFolio
   } = useDireccionController();
 
   useEffect(() => {
@@ -302,7 +317,46 @@ export default function DireccionView() {
             <div className="overflow-y-auto space-y-4 pr-2">
               {/* MESA DE ASIGNACIÓN */}
               <div className="bg-[#0b0f19] p-4 rounded-xl border-2 border-[#00f0b5]/30 space-y-4 shadow-lg shadow-[#00f0b5]/5">
-                <h4 className="text-xs font-black text-[#00f0b5] uppercase tracking-wide flex items-center"><span className="text-lg mr-2">📦</span> Mesa de Control (Asignación)</h4>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-black text-[#00f0b5] uppercase tracking-wide flex items-center">
+                    <span className="text-lg mr-2">📦</span> Mesa de Control (Asignación)
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMostrarBorrarPedido((prev) => !prev);
+                      setFolioABorrar('');
+                    }}
+                    className="bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 border border-rose-500/40 px-2.5 py-1 rounded-lg text-[10px] font-black transition flex items-center gap-1"
+                  >
+                    🗑️ Borrar Pedido
+                  </button>
+                </div>
+
+                {mostrarBorrarPedido && (
+                  <div className="bg-rose-950/30 border border-rose-500/40 rounded-xl p-3 flex flex-col sm:flex-row items-center gap-2">
+                    <select
+                      value={folioABorrar}
+                      onChange={(e) => setFolioABorrar(e.target.value)}
+                      className="flex-1 w-full bg-[#131b2c] border border-rose-500/40 rounded-lg p-2 text-xs text-white font-mono focus:outline-none focus:border-rose-400"
+                    >
+                      <option value="">Selecciona el folio a borrar...</option>
+                      {foliosActivos.map((f) => (
+                        <option key={f} value={f}>
+                          {f}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!folioABorrar}
+                      onClick={handleConfirmarBorrarPedido}
+                      className="w-full sm:w-auto bg-rose-600 hover:bg-rose-500 disabled:bg-slate-700 disabled:text-slate-500 text-white font-black px-4 py-2 rounded-lg text-xs transition"
+                    >
+                      Borrar
+                    </button>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                   <div className="sm:col-span-2">
                     <select value={folioSeleccionado} onChange={(e) => setFolioSeleccionado(e.target.value)} className="w-full bg-[#131b2c] border border-slate-700 rounded-lg p-2.5 text-xs text-white font-mono focus:outline-none focus:border-[#00f0b5] transition">

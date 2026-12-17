@@ -164,6 +164,16 @@ export function useDireccionController() {
     updateProductos(nuevosProductos);
   };
 
+ const eliminarPedidoPorFolio = (folioABorrar) => {
+    if (!folioABorrar) return;
+    const nuevosProductos = productos.filter((p) => p.folio !== folioABorrar);
+    updateProductos(nuevosProductos);
+
+    if (folioSeleccionado === folioABorrar) {
+      setFolioSeleccionado('');
+    }
+  };
+
   const dispersarPedidoAutomatico = (itemsListos, nuevoFolio) => {
     if (!itemsListos || itemsListos.length === 0) return;
     const nuevosProductos = [...productos, ...itemsListos];
@@ -226,5 +236,6 @@ export function useDireccionController() {
     desasignarPedido,
     dispersarPedidoAutomatico,
     estadoAsignaciones,
+    eliminarPedidoPorFolio,
   };
 }
