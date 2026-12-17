@@ -12,6 +12,7 @@ export default function SurtidorView() {
   const [pinIngresado, setPinIngresado] = useState('');
   const [errorLogin, setErrorLogin] = useState('');
   const [listaSurtidores, setListaSurtidores] = useState([]);
+  const ubiInputRef = useRef(null);
 
   useEffect(() => {
     setIsMounted(true);
