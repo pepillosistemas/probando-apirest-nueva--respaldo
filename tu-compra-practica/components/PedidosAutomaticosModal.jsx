@@ -377,7 +377,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         .filter((item) => item.surtible > 0)
         .map((item) => ({
           ...item,
-          cantSolicitada: item.surtible,
+          cantSolicitada: item.faltante,
           surtidorAsignado: '',
         })),
     [itemsConFaltante]
@@ -1052,12 +1052,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                     <tr>
                       <th className="p-3">Ubic. Matriz</th>
                       <th className="p-3">Código / Producto</th>
+                      <th className="p-3 text-center">Máx / Mín ({diasCobertura}d)</th>
                       <th className="p-3 text-center">Vta/Mes</th>
-                      <th className="p-3 text-center">Exist. Suc</th>
-                      <th className="p-3 text-center">Mín / Máx ({diasCobertura}d)</th>
-                      <th className="p-3 text-center">Faltante</th>
                       <th className="p-3 text-center">Stock Matriz</th>
-                      <th className="p-3 text-center">A Surtir</th>
+                      <th className="p-3 text-center">Exist. Suc</th>
+                      <th className="p-3 text-center">Status</th>
+                      <th className="p-3 text-center">Faltante</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#1e293b]">
@@ -1088,8 +1088,19 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                               )}
                             </span>
                           </td>
+                          <td className="p-3 text-center font-mono">
+                            <span className="text-slate-200 font-bold">
+                              {item.metaStock} / {item.minimoCalc}
+                            </span>
+                            <span className="block text-[9px] text-slate-400">
+                              Frac x{item.frac} · {Math.round(item.abas * 100)}%
+                            </span>
+                          </td>
                           <td className="p-3 text-center font-mono text-cyan-300 font-bold">
                             {item.usaVentas ? item.ventaMensualCalc : '-'}
+                          </td>
+                          <td className="p-3 text-center font-mono font-bold text-slate-200">
+                            {item.stockMatriz}
                           </td>
                           <td className="p-3 text-center font-mono font-black text-sm">
                             <span className={item.requiere ? 'text-rose-400' : 'text-emerald-400'}>
@@ -1101,29 +1112,15 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-center font-mono">
-                            <span className="text-slate-200 font-bold">
-                              {item.minimoCalc} / {item.metaStock}
-                            </span>
-                            <span className="block text-[9px] text-slate-400">
-                              Frac x{item.frac} · {Math.round(item.abas * 100)}%
-                            </span>
-                          </td>
-                          <td className="p-3 text-center font-mono text-amber-300 font-bold">
-                            {item.requiere ? item.faltante : '-'}
-                          </td>
-                          <td className="p-3 text-center font-mono font-bold text-slate-200">
-                            {item.stockMatriz}
-                          </td>
                           <td className="p-3 text-center">
                             {item.estadoStock === 'COMPLETO' && (
                               <span className="px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 font-mono font-black">
-                                +{item.surtible} PZ
+                                COMPLETO (+{item.surtible})
                               </span>
                             )}
                             {item.estadoStock === 'PARCIAL' && (
                               <span className="px-2.5 py-1 rounded bg-amber-500/20 text-amber-300 font-mono font-black">
-                                +{item.surtible} (Parcial)
+                                PARCIAL (+{item.surtible})
                               </span>
                             )}
                             {item.estadoStock === 'SIN_STOCK' && (
@@ -1134,6 +1131,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                             {item.estadoStock === 'OK' && (
                               <span className="text-[10px] text-emerald-400 font-bold">OK</span>
                             )}
+                          </td>
+                          <td className="p-3 text-center font-mono text-amber-300 font-black text-sm">
+                            {item.requiere ? item.faltante : '-'}
                           </td>
                         </tr>
                       ))
