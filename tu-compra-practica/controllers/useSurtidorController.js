@@ -1,63 +1,164 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useProductosSync } from '../hooks/useProductosSync';
 
 export function useSurtidorController(surtidorActivo) {
   const { productos, updateProductos } = useProductosSync();
-  
+
   const [currentItem, setCurrentItem] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  
+  const errorTimerRef = useRef(null);
+
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  
+
   const [isBreakActive, setIsBreakActive] = useState(false);
   const [breakSeconds, setBreakSeconds] = useState(0);
   const [breakCounts, setBreakCounts] = useState({ bano: 0, comida: 0 });
 
-  const misProductosAsignados = productos.filter(p => p.folio && (p.surtidorAsignado === surtidorActivo || p.surtidorReal === surtidorActivo));
-  
-  const misPendientes = misProductosAsignados.filter(p => p.estatus === 'EN_PROCESO');
+  const lastFolioRef = useRef(null);
+
+  const misProductosAsignados = productos.filter(
+    (p) => p.folio && (p.surtidorAsignado === surtidorActivo || p.surtidorReal === surtidorActivo)
+  );
+
+  const misPendientes = misProductosAsignados.filter((p) => p.estatus === 'EN_PROCESO');
   const folioActivo = misPendientes.length > 0 ? misPendientes[0].folio : null;
+
+  // Alerta temporal de 10 segundos
+  const mostrarErrorTemporal = (mensaje) => {
+    setErrorMsg(mensaje);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    if (!mensaje) return;
+    errorTimerRef.current = setTimeout(() => {
+      setErrorMsg('');
+    }, 10000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    };
+  }, []);
+
+  // Helpers de cronómetro persistente por folio
+  const getTimerKey = (folio) => `tcp_timer_${folio}`;
+
+  const leerTimerGuardado = (folio) => {
+    if (!folio || typeof window === 'undefined') return null;
+    try {
+      const raw = localStorage.getItem(getTimerKey(folio));
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const guardarTimer = (folio, data) => {
+    if (!folio || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(getTimerKey(folio), JSON.stringify(data));
+    } catch {}
+  };
 
   useEffect(() => {
     if (misPendientes.length > 0 && !currentItem) {
       setCurrentItem(misPendientes[0]);
     } else if (misPendientes.length === 0) {
       setCurrentItem(null);
-      setIsTimerRunning(false); 
+      setIsTimerRunning(false);
+      if (lastFolioRef.current && typeof window !== 'undefined') {
+        localStorage.removeItem(getTimerKey(lastFolioRef.current));
+        lastFolioRef.current = null;
+      }
+      setTimerSeconds(0);
     }
   }, [productos, surtidorActivo, currentItem, misPendientes]);
 
-  // EL CRONÓMETRO AHORA RESPETA PERFECTAMENTE EL BREAK
+  // Recuperar cronómetro si el surtidor se salió y volvió a entrar
+  useEffect(() => {
+    if (!folioActivo) return;
+    lastFolioRef.current = folioActivo;
+    const saved = leerTimerGuardado(folioActivo);
+    if (saved && saved.startTime) {
+      const pausaAcumulada = saved.accumulatedBreakMs || 0;
+      const diff = Math.floor((Date.now() - saved.startTime - pausaAcumulada) / 1000);
+      setTimerSeconds(diff >= 0 ? diff : 0);
+      setIsTimerRunning(true);
+    }
+  }, [folioActivo]);
+
+  // Cronómetro persistente respetando el break
   useEffect(() => {
     let interval;
-    if (isTimerRunning && !isBreakActive) {
-      interval = setInterval(() => setTimerSeconds(prev => prev + 1), 1000);
+    if (isTimerRunning && !isBreakActive && folioActivo) {
+      const actualizar = () => {
+        const saved = leerTimerGuardado(folioActivo);
+        if (saved && saved.startTime) {
+          const pausaAcumulada = saved.accumulatedBreakMs || 0;
+          const diff = Math.floor((Date.now() - saved.startTime - pausaAcumulada) / 1000);
+          setTimerSeconds(diff >= 0 ? diff : 0);
+        } else {
+          setTimerSeconds((prev) => prev + 1);
+        }
+      };
+      actualizar();
+      interval = setInterval(actualizar, 1000);
     } else if (isBreakActive) {
-      interval = setInterval(() => setBreakSeconds(prev => prev + 1), 1000);
+      interval = setInterval(() => setBreakSeconds((prev) => prev + 1), 1000);
     }
     return () => clearInterval(interval);
-  }, [isTimerRunning, isBreakActive]);
+  }, [isTimerRunning, isBreakActive, folioActivo]);
 
-  const startTimer = () => setIsTimerRunning(true);
+  const startTimer = () => {
+    if (folioActivo) {
+      const saved = leerTimerGuardado(folioActivo);
+      if (!saved || !saved.startTime) {
+        guardarTimer(folioActivo, {
+          startTime: Date.now(),
+          accumulatedBreakMs: 0,
+          breakStartTime: null,
+        });
+      }
+    }
+    setIsTimerRunning(true);
+  };
 
   // LÍMITES ESTRICTOS DE BREAKS
   const startBreak = (type) => {
-    if (type === 'BAÑO' && breakCounts.bano >= 3) return; // Candado Baño
-    if (type === 'COMIDA' && breakCounts.comida >= 1) return; // Candado Comida
+    if (type === 'BAÑO' && breakCounts.bano >= 3) return;
+    if (type === 'COMIDA' && breakCounts.comida >= 1) return;
+
+    if (folioActivo) {
+      const saved = leerTimerGuardado(folioActivo) || {
+        startTime: Date.now(),
+        accumulatedBreakMs: 0,
+      };
+      guardarTimer(folioActivo, { ...saved, breakStartTime: Date.now() });
+    }
 
     setIsBreakActive(true);
     setBreakSeconds(0);
-    if (type === 'BAÑO') setBreakCounts(prev => ({ ...prev, bano: prev.bano + 1 }));
-    if (type === 'COMIDA') setBreakCounts(prev => ({ ...prev, comida: prev.comida + 1 }));
-  };
-  
-  const endBreak = () => {
-    setIsBreakActive(false); // Al desactivarlo, el useEffect reanuda el reloj principal solito
+    if (type === 'BAÑO') setBreakCounts((prev) => ({ ...prev, bano: prev.bano + 1 }));
+    if (type === 'COMIDA') setBreakCounts((prev) => ({ ...prev, comida: prev.comida + 1 }));
   };
 
- const extraerClaves = (valor) => {
+  const endBreak = () => {
+    if (folioActivo) {
+      const saved = leerTimerGuardado(folioActivo);
+      if (saved && saved.breakStartTime) {
+        const extraMs = Date.now() - saved.breakStartTime;
+        guardarTimer(folioActivo, {
+          ...saved,
+          accumulatedBreakMs: (saved.accumulatedBreakMs || 0) + extraMs,
+          breakStartTime: null,
+        });
+      }
+    }
+    setIsBreakActive(false);
+  };
+
+  const extraerClaves = (valor) => {
     if (!valor) return [];
     if (Array.isArray(valor)) {
       return valor.flatMap((v) =>
@@ -78,16 +179,28 @@ export function useSurtidorController(surtidorActivo) {
     return [String(valor)];
   };
 
+  // Si escanean una ubicación diferente, la actualiza en automático y avanza al código
   const handleScanUbicacion = (scannedUbicacion) => {
-    setErrorMsg('');
+    mostrarErrorTemporal('');
     if (!isTimerRunning) startTimer();
+
     const escaneada = String(scannedUbicacion || '').trim().toUpperCase();
-    const esperada = String(currentItem?.ubicacion || '').trim().toUpperCase();
+    if (!currentItem || !escaneada) return false;
 
-    if (currentItem && escaneada === esperada) return true;
+    const esperada = String(currentItem.ubicacion || '').trim().toUpperCase();
 
-    setErrorMsg(`Ubicación incorrecta. Se esperaba: ${currentItem ? currentItem.ubicacion : ''}`);
-    return false;
+    if (escaneada !== esperada) {
+      const nuevosProductos = productos.map((p) => {
+        if (p.clave === currentItem.clave && p.folio === folioActivo) {
+          return { ...p, ubicacion: escaneada };
+        }
+        return p;
+      });
+      updateProductos(nuevosProductos);
+      setCurrentItem((prev) => (prev ? { ...prev, ubicacion: escaneada } : prev));
+    }
+
+    return true;
   };
 
   const handleScanCodigo = (scannedCodigo) => {
@@ -104,7 +217,7 @@ export function useSurtidorController(surtidorActivo) {
       : [];
 
     if (currentItem && limpio && clavesPermitidas.includes(limpio)) {
-      setErrorMsg('');
+      mostrarErrorTemporal('');
       const nuevosProductos = productos.map((p) => {
         if (p.clave === currentItem.clave && p.folio === folioActivo) {
           return {
@@ -121,25 +234,25 @@ export function useSurtidorController(surtidorActivo) {
       return true;
     }
 
-    setErrorMsg(`Código incorrecto. Se esperaba: ${currentItem ? currentItem.clave : ''}`);
+    mostrarErrorTemporal(`Código incorrecto. Se esperaba: ${currentItem ? currentItem.clave : ''}`);
     return false;
-  }; 
+  };
 
   const marcarIncidencia = (tipo) => {
-    setErrorMsg(''); 
+    mostrarErrorTemporal('');
     if (!currentItem) return;
-    const nuevosProductos = productos.map(p => {
+    const nuevosProductos = productos.map((p) => {
       if (p.clave === currentItem.clave && p.folio === folioActivo) {
         return { ...p, estatus: tipo, surtidorReal: surtidorActivo };
       }
       return p;
     });
     updateProductos(nuevosProductos);
-    setCurrentItem(null); 
+    setCurrentItem(null);
   };
 
   const revertirIncidencia = (clave) => {
-    const nuevosProductos = productos.map(p => {
+    const nuevosProductos = productos.map((p) => {
       if (p.clave === clave && p.folio === folioActivo) {
         return { ...p, estatus: 'EN_PROCESO', surtidorReal: null };
       }
@@ -156,9 +269,19 @@ export function useSurtidorController(surtidorActivo) {
   };
 
   return {
-    misProductosAsignados, folioActivo, currentItem, errorMsg, 
-    timerDisplay: formatTime(timerSeconds), breakTimerDisplay: formatTime(breakSeconds).substring(3), 
-    isBreakActive, breakCounts, startBreak, endBreak, 
-    handleScanUbicacion, handleScanCodigo, marcarIncidencia, revertirIncidencia, 
+    misProductosAsignados,
+    folioActivo,
+    currentItem,
+    errorMsg,
+    timerDisplay: formatTime(timerSeconds),
+    breakTimerDisplay: formatTime(breakSeconds).substring(3),
+    isBreakActive,
+    breakCounts,
+    startBreak,
+    endBreak,
+    handleScanUbicacion,
+    handleScanCodigo,
+    marcarIncidencia,
+    revertirIncidencia,
   };
 }

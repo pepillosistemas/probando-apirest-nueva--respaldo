@@ -12,9 +12,14 @@ export default function SurtidorView() {
   const [pinIngresado, setPinIngresado] = useState('');
   const [errorLogin, setErrorLogin] = useState('');
   const [listaSurtidores, setListaSurtidores] = useState([]);
+
+  // TECLADO OCULTO POR DEFECTO (solo aparece si activan el botón)
+  const [tecladoActivo, setTecladoActivo] = useState(false);
+
   const ubiInputRef = useRef(null);
   const codInputRef = useRef(null);
   const cantInputRef = useRef(null);
+  const scanTimeoutRef = useRef(null);
 
   useEffect(() => {
     setIsMounted(true);
@@ -41,7 +46,10 @@ export default function SurtidorView() {
       if (!surtidorActual) cargarSurtidores();
     }, 3000);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      if (scanTimeoutRef.current) clearTimeout(scanTimeoutRef.current);
+    };
   }, [surtidorActual]);
 
   const handleLogin = (e) => {
@@ -95,52 +103,87 @@ export default function SurtidorView() {
   const [pendingBreakType, setPendingBreakType] = useState('');
   const endBreakInputRef = useRef(null);
 
-  // Enfocar automáticamente UBICACIÓN al iniciar sesión, al llegar un pedido o al cambiar de producto
-useEffect(() => {
-  if (
-    surtidorActual &&
-    activeTab === 'SURTIDO' &&
-    currentItem &&
-    !isBreakActive &&
-    !showBreakModal
-  ) {
-    if (!ubiDisabled) {
-      setTimeout(() => ubiInputRef.current?.focus(), 80);
-    } else if (!codDisabled) {
-      setTimeout(() => codInputRef.current?.focus(), 80);
+  // Enfocar automáticamente UBICACIÓN o CÓDIGO según corresponda
+  useEffect(() => {
+    if (
+      surtidorActual &&
+      activeTab === 'SURTIDO' &&
+      currentItem &&
+      !isBreakActive &&
+      !showBreakModal
+    ) {
+      if (!ubiDisabled) {
+        setTimeout(() => ubiInputRef.current?.focus(), 80);
+      } else if (!codDisabled) {
+        setTimeout(() => codInputRef.current?.focus(), 80);
+      }
     }
-  }
-}, [surtidorActual, activeTab, currentItem, ubiDisabled, codDisabled, isBreakActive, showBreakModal]);
+  }, [surtidorActual, activeTab, currentItem, ubiDisabled, codDisabled, isBreakActive, showBreakModal]);
 
   // Enfocar automáticamente el input cuando sale la pantalla gigante negra
   useEffect(() => {
     if (isBreakActive && endBreakInputRef.current) endBreakInputRef.current.focus();
   }, [isBreakActive]);
 
-  const onScanUbi = (e) => {
-    if (e.key === 'Enter') {
-      if (handleScanUbicacion(e.target.value)) {
-        setUbiDisabled(true);
-        setCodDisabled(false);
-        setTimeout(() => document.getElementById('scanCodigoReact')?.focus(), 100);
-      } else {
-        e.target.value = '';
-      }
+  const procesarUbicacion = (valor) => {
+    const limpio = String(valor || '').trim();
+    if (!limpio) return;
+    if (handleScanUbicacion(limpio)) {
+      setUbiDisabled(true);
+      setCodDisabled(false);
+      setTimeout(() => codInputRef.current?.focus(), 80);
+    } else if (ubiInputRef.current) {
+      ubiInputRef.current.value = '';
     }
   };
 
-  const onScanCod = (e) => {
-    if (e.key === 'Enter') {
-      if (handleScanCodigo(e.target.value)) {
-        setUbiDisabled(false);
-        setCodDisabled(true);
-        e.target.value = '';
-        const inpUbi = document.getElementById('scanUbicacionReact');
-        if (inpUbi) inpUbi.value = '';
-        setTimeout(() => document.getElementById('scanUbicacionReact')?.focus(), 100);
-      } else {
-        e.target.value = '';
-      }
+  const procesarCodigo = (valor) => {
+    const limpio = String(valor || '').trim();
+    if (!limpio) return;
+    if (handleScanCodigo(limpio)) {
+      setUbiDisabled(false);
+      setCodDisabled(true);
+      if (codInputRef.current) codInputRef.current.value = '';
+      if (ubiInputRef.current) ubiInputRef.current.value = '';
+      setTimeout(() => ubiInputRef.current?.focus(), 80);
+    } else if (codInputRef.current) {
+      codInputRef.current.value = '';
+    }
+  };
+
+  const programarAutoEscaneo = (valor, callback) => {
+    if (scanTimeoutRef.current) clearTimeout(scanTimeoutRef.current);
+    if (!valor.trim()) return;
+    scanTimeoutRef.current = setTimeout(() => {
+      callback(valor);
+    }, 250);
+  };
+
+  const onScanUbiKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      if (scanTimeoutRef.current) clearTimeout(scanTimeoutRef.current);
+      procesarUbicacion(e.currentTarget.value);
+    }
+  };
+
+  const onScanUbiChange = (e) => {
+    if (!tecladoActivo) {
+      programarAutoEscaneo(e.target.value, procesarUbicacion);
+    }
+  };
+
+  const onScanCodKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      e.preventDefault();
+      if (scanTimeoutRef.current) clearTimeout(scanTimeoutRef.current);
+      procesarCodigo(e.currentTarget.value);
+    }
+  };
+
+  const onScanCodChange = (e) => {
+    if (!tecladoActivo) {
+      programarAutoEscaneo(e.target.value, procesarCodigo);
     }
   };
 
@@ -149,14 +192,12 @@ useEffect(() => {
     setUbiDisabled(false);
     setCodDisabled(true);
     setTimeout(() => {
-      const inpUbi = document.getElementById('scanUbicacionReact');
-      const inpCod = document.getElementById('scanCodigoReact');
-      if (inpUbi) {
-        inpUbi.value = '';
-        inpUbi.focus();
+      if (ubiInputRef.current) {
+        ubiInputRef.current.value = '';
+        ubiInputRef.current.focus();
       }
-      if (inpCod) {
-        inpCod.value = '';
+      if (codInputRef.current) {
+        codInputRef.current.value = '';
       }
     }, 100);
   };
@@ -167,10 +208,9 @@ useEffect(() => {
     setUbiDisabled(false);
     setCodDisabled(true);
     setTimeout(() => {
-      const inpUbi = document.getElementById('scanUbicacionReact');
-      if (inpUbi) {
-        inpUbi.value = '';
-        inpUbi.focus();
+      if (ubiInputRef.current) {
+        ubiInputRef.current.value = '';
+        ubiInputRef.current.focus();
       }
     }, 100);
   };
@@ -194,7 +234,7 @@ useEffect(() => {
       endBreak();
       e.target.value = '';
       setActiveTab('SURTIDO');
-      setTimeout(() => document.getElementById('scanUbicacionReact')?.focus(), 100);
+      setTimeout(() => ubiInputRef.current?.focus(), 100);
     }
   };
 
@@ -288,6 +328,24 @@ useEffect(() => {
             </div>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setTecladoActivo((prev) => !prev);
+            setTimeout(() => {
+              if (!ubiDisabled) ubiInputRef.current?.focus();
+              else if (!codDisabled) codInputRef.current?.focus();
+            }, 60);
+          }}
+          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black border transition ${
+            tecladoActivo
+              ? 'bg-amber-500 text-slate-950 border-amber-400'
+              : 'bg-slate-800 text-slate-300 border-slate-700'
+          }`}
+        >
+          ⌨️ {tecladoActivo ? 'Teclado ON' : 'Teclado OFF'}
+        </button>
       </div>
 
       <nav className="p-1.5 bg-[#0b0f19] shrink-0 border-b border-[#1e293b]">
@@ -389,8 +447,10 @@ useEffect(() => {
                           id="scanUbicacionReact"
                           ref={ubiInputRef}
                           type="text"
+                          inputMode={tecladoActivo ? 'text' : 'none'}
                           disabled={ubiDisabled || !currentItem}
-                          onKeyDown={onScanUbi}
+                          onKeyDown={onScanUbiKeyDown}
+                          onChange={onScanUbiChange}
                           className={`w-full border-2 rounded-lg pl-32 pr-3 py-4 text-white font-mono text-2xl focus:outline-none transition ${
                             ubiDisabled || !currentItem
                               ? 'opacity-50 bg-slate-900 border-slate-700'
@@ -407,8 +467,10 @@ useEffect(() => {
                           id="scanCodigoReact"
                           ref={codInputRef}
                           type="text"
+                          inputMode={tecladoActivo ? 'text' : 'none'}
                           disabled={codDisabled || !currentItem}
-                          onKeyDown={onScanCod}
+                          onKeyDown={onScanCodKeyDown}
+                          onChange={onScanCodChange}
                           className={`w-full border-2 rounded-lg pl-32 pr-3 py-4 text-white font-mono text-2xl focus:outline-none transition ${
                             codDisabled || !currentItem
                               ? 'opacity-50 bg-slate-900 border-slate-700'
@@ -543,6 +605,7 @@ useEffect(() => {
             <input
               type="text"
               autoFocus
+              inputMode={tecladoActivo ? 'text' : 'none'}
               onKeyDown={confirmStartBreak}
               className="w-full bg-[#0b0f19] border-2 border-amber-500 rounded-xl p-3 text-center text-white font-mono text-lg focus:outline-none"
               placeholder="Escanea código..."
@@ -564,6 +627,7 @@ useEffect(() => {
           <input
             type="text"
             ref={endBreakInputRef}
+            inputMode={tecladoActivo ? 'text' : 'none'}
             onKeyDown={confirmEndBreak}
             className="w-full max-w-sm bg-[#0b0f19] border border-[#00f0b5] rounded-xl p-4 text-center text-white font-mono text-xl focus:outline-none shadow-[0_0_15px_rgba(0,240,181,0.3)]"
             placeholder="Escanea código para volver..."
