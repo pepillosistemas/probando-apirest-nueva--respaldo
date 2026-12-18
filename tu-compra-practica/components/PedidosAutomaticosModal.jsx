@@ -458,10 +458,16 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     [pedidoGenerado]
   );
 
-  // Ubicaciones únicas agrupadas por letra (A-Z) para el modal de Asignación
+  // Solo los productos con cantidad mayor a 0 (los en 0 se excluyen de dispersión, Excel, PDF y Ticket)
+  const pedidoValido = useMemo(
+    () => pedidoOrdenado.filter((p) => Number(p.cantSolicitada) > 0),
+    [pedidoOrdenado]
+  );
+
+  // Ubicaciones únicas agrupadas por letra (A-Z) solo de productos con cantidad > 0
   const ubicacionesPorLetra = useMemo(() => {
     const mapa = {};
-    const unicas = [...new Set(pedidoGenerado.map((p) => String(p.ubicacion || 'SIN-UBI').trim()))].sort(
+    const unicas = [...new Set(pedidoValido.map((p) => String(p.ubicacion || 'SIN-UBI').trim()))].sort(
       (a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })
     );
 
@@ -472,11 +478,11 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     }
 
     return Object.entries(mapa).sort(([a], [b]) => a.localeCompare(b, 'es'));
-  }, [pedidoGenerado]);
+  }, [pedidoValido]);
 
   const totalPiezasPedido = useMemo(
-    () => pedidoGenerado.reduce((acc, item) => acc + (Number(item.cantSolicitada) || 0), 0),
-    [pedidoGenerado]
+    () => pedidoValido.reduce((acc, item) => acc + (Number(item.cantSolicitada) || 0), 0),
+    [pedidoValido]
   );
 
   if (!isOpen) return null;
@@ -552,12 +558,13 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     );
   };
 
+  // Permite dejar en 0 para excluir del pedido
   const normalizarCantidad = (clave) => {
     setPedidoGenerado((prev) =>
       prev.map((item) => {
         if (item.clave !== clave) return item;
         const num = parseInt(item.cantSolicitada, 10);
-        return { ...item, cantSolicitada: Number.isNaN(num) || num < 1 ? 1 : num };
+        return { ...item, cantSolicitada: Number.isNaN(num) || num < 0 ? 0 : num };
       })
     );
   };
@@ -589,9 +596,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     setPedidoGenerado((prev) => prev.filter((item) => item.clave !== clave));
   };
 
-  // 1. Exportar pedido a Excel (.csv)
+  // 1. Exportar pedido a Excel (.csv) — excluye productos en 0
   const exportarExcel = () => {
-    if (pedidoGenerado.length === 0) return;
+    if (pedidoValido.length === 0) return;
 
     const encabezados = [
       'Ubicacion Matriz',
@@ -605,7 +612,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       `Cant. Surtir (${diasCobertura}d)`,
       'Surtidor',
     ];
-    const filas = pedidoOrdenado.map((p) => [
+    const filas = pedidoValido.map((p) => [
       `"${p.ubicacion}"`,
       `="${p.clave}"`,
       `"${(p.desc || '').replace(/"/g, '""')}"`,
@@ -629,9 +636,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     URL.revokeObjectURL(url);
   };
 
-  // 2. Imprimir / Guardar como PDF (Hoja Carta)
+  // 2. Imprimir / Guardar como PDF (Hoja Carta) — excluye productos en 0
   const imprimirPDF = () => {
-    if (pedidoGenerado.length === 0) return;
+    if (pedidoValido.length === 0) return;
 
     const ventana = window.open('', '_blank', 'width=900,height=700');
     if (!ventana) return;
@@ -642,7 +649,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}% (${tipoAjusteVenta === 'INCREMENTO' ? 'Incremento' : 'Decremento'})`
         : '0% (Sin ajuste)';
 
-    const filasHtml = pedidoOrdenado
+    const filasHtml = pedidoValido
       .map(
         (p, idx) => `
         <tr>
@@ -711,7 +718,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
           </table>
 
           <div class="totales">
-            Total Renglones: ${pedidoGenerado.length} &nbsp;|&nbsp; Total Piezas a Surtir: ${totalPiezasPedido}
+            Total Renglones: ${pedidoValido.length} &nbsp;|&nbsp; Total Piezas a Surtir: ${totalPiezasPedido}
           </div>
 
           <div class="firmas">
@@ -729,9 +736,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     ventana.document.close();
   };
 
-  // 3. Imprimir Ticket Térmico (80mm)
+  // 3. Imprimir Ticket Térmico (80mm) — excluye productos en 0
   const imprimirTicket = () => {
-    if (pedidoGenerado.length === 0) return;
+    if (pedidoValido.length === 0) return;
 
     const ventana = window.open('', '_blank', 'width=350,height=600');
     if (!ventana) return;
@@ -742,7 +749,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}%`
         : '0%';
 
-    const filasHtml = pedidoOrdenado
+    const filasHtml = pedidoValido
       .map(
         (p) => `
         <tr>
@@ -790,7 +797,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             <tbody>${filasHtml}</tbody>
           </table>
           <div class="totales">
-            RENGLONES: ${pedidoGenerado.length} | PIEZAS: ${totalPiezasPedido}
+            RENGLONES: ${pedidoValido.length} | PIEZAS: ${totalPiezasPedido}
           </div>
           <script>
             window.onload = () => { window.print(); window.close(); };
@@ -802,9 +809,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
   };
 
   const confirmarDispersion = () => {
-    if (pedidoGenerado.length === 0) return;
+    if (pedidoValido.length === 0) {
+      alert('No hay productos con cantidad mayor a 0 para dispersar.');
+      return;
+    }
 
-    const sinAsignar = pedidoGenerado.filter((p) => !p.surtidorAsignado);
+    const sinAsignar = pedidoValido.filter((p) => !p.surtidorAsignado);
     if (sinAsignar.length > 0) {
       const continuar = confirm(
         `Hay ${sinAsignar.length} producto(s) sin surtidor asignado (quedarán libres). ¿Deseas dispersar el pedido así?`
@@ -812,13 +822,13 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       if (!continuar) return;
     }
 
-    const productosListos = pedidoGenerado.map((p) => ({
+    const productosListos = pedidoValido.map((p) => ({
       clave: p.clave,
       desc: p.desc,
       ubicacion: p.ubicacion,
       clavesAlternas: p.clavesAlternas || [],
       presentaciones: p.presentaciones || [],
-      cantSolicitada: Math.max(1, parseInt(p.cantSolicitada, 10) || 1),
+      cantSolicitada: parseInt(p.cantSolicitada, 10),
       cantAuditoria: 0,
       folio: folioGenerado,
       estatus: 'EN_PROCESO',
@@ -861,7 +871,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             <p className="text-[11px] text-slate-400">
               {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y ajuste de venta (%) para calcular el resurtido contra stock de MATRIZ.'}
               {paso === 'CARGANDO' && 'Paso 2: Filtrando productos surtibles...'}
-              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Usa Enter o ↑/↓ para cambiar cantidades rápido (autoguardado activo).`}
+              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Usa Enter o ↑/↓ para moverte; pon 0 para excluir un producto.`}
               {paso === 'COMPARATIVA' && 'Vista completa de existencias por sucursal comparadas contra MATRIZ.'}
             </p>
           </div>
@@ -1295,7 +1305,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
               </div>
               <div className="flex items-center gap-4 text-xs text-slate-400 font-bold">
                 <span>
-                  Productos a surtir: <strong className="text-[#00f0b5]">{pedidoGenerado.length}</strong>
+                  Productos a surtir: <strong className="text-[#00f0b5]">{pedidoValido.length}</strong>
                 </span>
                 <span>
                   Piezas totales: <strong className="text-cyan-400 font-mono">{totalPiezasPedido}</strong>
@@ -1319,12 +1329,15 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                   {pedidoOrdenado.map((item, idx) => {
                     const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
                     const esActivo = claveActiva === item.clave;
+                    const enCero = Number(item.cantSolicitada || 0) <= 0;
                     return (
                       <tr
                         key={item.clave}
                         className={`transition-colors ${
                           esActivo
                             ? 'bg-cyan-500/15'
+                            : enCero
+                            ? 'opacity-40 bg-rose-950/20'
                             : 'hover:bg-slate-800/40'
                         }`}
                       >
@@ -1336,6 +1349,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                           <span className="text-[10px] font-mono text-slate-400">
                             {item.clave} · Frac x{item.frac}
                             {item.surtidorAsignado ? ` · 👷 ${item.surtidorAsignado}` : ''}
+                            {enCero ? ' · Excluido (0)' : ''}
                           </span>
                         </td>
                         <td className="p-3 text-center font-mono font-bold text-cyan-400">
@@ -1371,6 +1385,8 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                                 ? 'bg-amber-500/20 border-amber-400 text-amber-300 focus:border-amber-300'
                                 : esActivo
                                 ? 'bg-cyan-500/25 border-cyan-400 text-white ring-2 ring-cyan-400/30'
+                                : enCero
+                                ? 'bg-rose-950/30 border-rose-500/40 text-rose-300'
                                 : 'bg-[#131b2c] border-slate-700 text-white focus:border-cyan-400'
                             }`}
                           />
@@ -1491,7 +1507,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
 
                   {surtidores.map((s, idx) => {
                     const nombre = typeof s === 'string' ? s : s.nombre;
-                    const asignados = pedidoGenerado.filter((p) => p.surtidorAsignado === nombre);
+                    const asignados = pedidoValido.filter((p) => p.surtidorAsignado === nombre);
                     const piezas = asignados.reduce((acc, p) => acc + Number(p.cantSolicitada || 0), 0);
                     const activo = surtidorActivo === nombre;
 
@@ -1558,7 +1574,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
 
                       <div className="flex flex-wrap gap-2">
                         {ubicacionesDeLetra.map((ubi) => {
-                          const prodsUbi = pedidoGenerado.filter(
+                          const prodsUbi = pedidoValido.filter(
                             (p) => String(p.ubicacion || 'SIN-UBI').trim() === ubi
                           );
                           const asignadoActual = prodsUbi[0]?.surtidorAsignado || '';
