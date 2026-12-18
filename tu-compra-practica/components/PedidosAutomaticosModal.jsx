@@ -12,6 +12,8 @@ const SUCURSALES = [
   { codigo: 'SK SSB', nombre: 'SK SSB - San Sebastián' },
 ];
 
+const BORRADOR_PEDIDO_KEY = 'TCP_BORRADOR_PEDIDO_AUTO';
+
 // Regla de redondeo: .5 o menor baja al entero; .6 o mayor sube al siguiente entero
 const redondearVentaEntera = (valor) => {
   const n = Number(valor || 0);
@@ -95,8 +97,47 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
   const [showAsignarModal, setShowAsignarModal] = useState(false);
   const [surtidorActivo, setSurtidorActivo] = useState('');
 
-  // Referencias para navegar con Enter / Flechas arriba-abajo en Cant. Surtir
+  // Renglón activo y referencias para navegar con Enter / Flechas arriba-abajo en Cant. Surtir
+  const [claveActiva, setClaveActiva] = useState(null);
   const cantidadInputRefs = useRef([]);
+
+  // Recuperar borrador automáticamente si se recargó la página o se cerró el modal a medias
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const guardado = localStorage.getItem(BORRADOR_PEDIDO_KEY);
+      if (!guardado) return;
+      const borrador = JSON.parse(guardado);
+      if (Array.isArray(borrador?.pedidoGenerado) && borrador.pedidoGenerado.length > 0) {
+        setSucursal(borrador.sucursal || 'SK TAL');
+        setDiasCobertura(borrador.diasCobertura || 15);
+        setFolioGenerado(borrador.folioGenerado || '');
+        setPedidoGenerado(borrador.pedidoGenerado);
+        setPaso('PEDIDO');
+      }
+    } catch (err) {
+      console.error('Error al recuperar borrador del pedido:', err);
+    }
+  }, [isOpen]);
+
+  // Autoguardar en localStorage cada que se modifica el pedido en revisión
+  useEffect(() => {
+    if (paso !== 'PEDIDO' || pedidoGenerado.length === 0) return;
+    try {
+      localStorage.setItem(
+        BORRADOR_PEDIDO_KEY,
+        JSON.stringify({
+          sucursal,
+          diasCobertura,
+          folioGenerado,
+          pedidoGenerado,
+          actualizadoEn: Date.now(),
+        })
+      );
+    } catch (err) {
+      console.error('Error al autoguardar borrador del pedido:', err);
+    }
+  }, [paso, sucursal, diasCobertura, folioGenerado, pedidoGenerado]);
 
   // Datos de la sucursal seleccionada + MATRIZ
   const [datosCrudos, setDatosCrudos] = useState([]);
@@ -521,23 +562,25 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     );
   };
 
-  // Navegación con teclado (Enter, Flecha Abajo, Flecha Arriba) en Cant. Surtir
+  // Navegación con teclado (Enter, Flecha Abajo, Flecha Arriba) sin brincos de scroll
   const manejarTecladoCantidad = (e, idx, clave) => {
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
       e.preventDefault();
       normalizarCantidad(clave);
       const siguiente = cantidadInputRefs.current[idx + 1];
       if (siguiente) {
-        siguiente.focus();
+        siguiente.focus({ preventScroll: true });
         siguiente.select();
+        siguiente.closest('tr')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       normalizarCantidad(clave);
       const anterior = cantidadInputRefs.current[idx - 1];
       if (anterior) {
-        anterior.focus();
+        anterior.focus({ preventScroll: true });
         anterior.select();
+        anterior.closest('tr')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       }
     }
   };
@@ -784,6 +827,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       sucursal: sucursal,
     }));
 
+    localStorage.removeItem(BORRADOR_PEDIDO_KEY);
     onDispersar(productosListos, folioGenerado);
     cerrarYResetear();
   };
@@ -797,6 +841,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     setComparativaData([]);
     setMostrarFiltros(false);
     setShowAsignarModal(false);
+    setClaveActiva(null);
     onClose();
   };
 
@@ -816,7 +861,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             <p className="text-[11px] text-slate-400">
               {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y ajuste de venta (%) para calcular el resurtido contra stock de MATRIZ.'}
               {paso === 'CARGANDO' && 'Paso 2: Filtrando productos surtibles...'}
-              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Usa Enter o ↑/↓ para cambiar cantidades rápido.`}
+              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Usa Enter o ↑/↓ para cambiar cantidades rápido (autoguardado activo).`}
               {paso === 'COMPARATIVA' && 'Vista completa de existencias por sucursal comparadas contra MATRIZ.'}
             </p>
           </div>
@@ -1273,8 +1318,16 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                 <tbody className="divide-y divide-[#1e293b]">
                   {pedidoOrdenado.map((item, idx) => {
                     const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
+                    const esActivo = claveActiva === item.clave;
                     return (
-                      <tr key={item.clave} className="hover:bg-slate-800/40">
+                      <tr
+                        key={item.clave}
+                        className={`transition-colors ${
+                          esActivo
+                            ? 'bg-cyan-500/15'
+                            : 'hover:bg-slate-800/40'
+                        }`}
+                      >
                         <td className="p-3 font-mono font-black text-[#00f0b5]">
                           {item.ubicacion}
                         </td>
@@ -1299,7 +1352,10 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                             type="text"
                             inputMode="numeric"
                             value={item.cantSolicitada}
-                            onFocus={(e) => e.target.select()}
+                            onFocus={(e) => {
+                              setClaveActiva(item.clave);
+                              e.target.select();
+                            }}
                             onChange={(e) =>
                               actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
                             }
@@ -1310,10 +1366,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                                 ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
                                 : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz} | Enter o ↑/↓ para moverte`
                             }
-                            className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
+                            className={`w-20 text-center border rounded-lg px-2 py-1.5 font-mono font-black focus:outline-none transition-colors ${
                               excedeMatriz
-                                ? 'border-amber-400 text-amber-300 focus:border-amber-300'
-                                : 'border-slate-700 focus:border-cyan-400'
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-300 focus:border-amber-300'
+                                : esActivo
+                                ? 'bg-cyan-500/25 border-cyan-400 text-white ring-2 ring-cyan-400/30'
+                                : 'bg-[#131b2c] border-slate-700 text-white focus:border-cyan-400'
                             }`}
                           />
                         </td>
@@ -1334,7 +1392,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
 
             <div className="flex flex-wrap justify-between items-center gap-2 pt-2 shrink-0">
               <button
-                onClick={() => setPaso('EXISTENCIAS')}
+                onClick={() => {
+                  const salir = confirm('¿Volver a existencias? Se borrará el borrador guardado de este pedido.');
+                  if (!salir) return;
+                  localStorage.removeItem(BORRADOR_PEDIDO_KEY);
+                  setPaso('EXISTENCIAS');
+                }}
                 className="px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-700 text-slate-300 hover:bg-slate-800"
               >
                 ← Volver
