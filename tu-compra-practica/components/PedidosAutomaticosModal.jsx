@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 
 const SUCURSALES = [
   { codigo: 'SK TAL', nombre: 'SK TAL - Tala' },
@@ -90,6 +90,13 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
   const [mensajeCarga, setMensajeCarga] = useState('');
   const [folioGenerado, setFolioGenerado] = useState('');
   const [pedidoGenerado, setPedidoGenerado] = useState([]);
+
+  // Modal de Asignación de Surtidores (2 columnas)
+  const [showAsignarModal, setShowAsignarModal] = useState(false);
+  const [surtidorActivo, setSurtidorActivo] = useState('');
+
+  // Referencias para navegar con Enter / Flechas arriba-abajo en Cant. Surtir
+  const cantidadInputRefs = useRef([]);
 
   // Datos de la sucursal seleccionada + MATRIZ
   const [datosCrudos, setDatosCrudos] = useState([]);
@@ -399,11 +406,32 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
 
   const listaVisible = listaFiltrada.slice(0, 200);
 
-  const zonasUnicas = useMemo(
+  // Pedido ordenado alfabéticamente para la pantalla de revisión y navegación con teclado
+  const pedidoOrdenado = useMemo(
     () =>
-      [...new Set(pedidoGenerado.map((p) => (p.ubicacion || 'S').charAt(0).toUpperCase()))].sort(),
+      [...pedidoGenerado].sort((a, b) =>
+        String(a.desc || '').localeCompare(String(b.desc || ''), 'es', {
+          sensitivity: 'base',
+        })
+      ),
     [pedidoGenerado]
   );
+
+  // Ubicaciones únicas agrupadas por letra (A-Z) para el modal de Asignación
+  const ubicacionesPorLetra = useMemo(() => {
+    const mapa = {};
+    const unicas = [...new Set(pedidoGenerado.map((p) => String(p.ubicacion || 'SIN-UBI').trim()))].sort(
+      (a, b) => a.localeCompare(b, 'es', { numeric: true, sensitivity: 'base' })
+    );
+
+    for (const ubi of unicas) {
+      const letra = ubi.charAt(0).toUpperCase() || '#';
+      if (!mapa[letra]) mapa[letra] = [];
+      mapa[letra].push(ubi);
+    }
+
+    return Object.entries(mapa).sort(([a], [b]) => a.localeCompare(b, 'es'));
+  }, [pedidoGenerado]);
 
   const totalPiezasPedido = useMemo(
     () => pedidoGenerado.reduce((acc, item) => acc + (Number(item.cantSolicitada) || 0), 0),
@@ -445,20 +473,24 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     }, 180);
   };
 
-  const asignarPorZona = (zona, nombreSurtidor) => {
+  // Asignar toda una letra (A, B, C...)
+  const asignarPorLetra = (letra, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
-        (item.ubicacion || 'S').charAt(0).toUpperCase() === zona
+        String(item.ubicacion || 'SIN-UBI').trim().charAt(0).toUpperCase() === letra
           ? { ...item, surtidorAsignado: nombreSurtidor }
           : item
       )
     );
   };
 
-  const asignarIndividual = (clave, nombreSurtidor) => {
+  // Asignar una ubicación/pasillo específico (ej. K23)
+  const asignarPorUbicacion = (ubicacion, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
-        item.clave === clave ? { ...item, surtidorAsignado: nombreSurtidor } : item
+        String(item.ubicacion || 'SIN-UBI').trim() === ubicacion
+          ? { ...item, surtidorAsignado: nombreSurtidor }
+          : item
       )
     );
   };
@@ -489,6 +521,27 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     );
   };
 
+  // Navegación con teclado (Enter, Flecha Abajo, Flecha Arriba) en Cant. Surtir
+  const manejarTecladoCantidad = (e, idx, clave) => {
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      normalizarCantidad(clave);
+      const siguiente = cantidadInputRefs.current[idx + 1];
+      if (siguiente) {
+        siguiente.focus();
+        siguiente.select();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      normalizarCantidad(clave);
+      const anterior = cantidadInputRefs.current[idx - 1];
+      if (anterior) {
+        anterior.focus();
+        anterior.select();
+      }
+    }
+  };
+
   const eliminarRenglon = (clave) => {
     setPedidoGenerado((prev) => prev.filter((item) => item.clave !== clave));
   };
@@ -509,7 +562,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       `Cant. Surtir (${diasCobertura}d)`,
       'Surtidor',
     ];
-    const filas = pedidoGenerado.map((p) => [
+    const filas = pedidoOrdenado.map((p) => [
       `"${p.ubicacion}"`,
       `="${p.clave}"`,
       `"${(p.desc || '').replace(/"/g, '""')}"`,
@@ -546,7 +599,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}% (${tipoAjusteVenta === 'INCREMENTO' ? 'Incremento' : 'Decremento'})`
         : '0% (Sin ajuste)';
 
-    const filasHtml = pedidoGenerado
+    const filasHtml = pedidoOrdenado
       .map(
         (p, idx) => `
         <tr>
@@ -583,16 +636,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         </head>
         <body>
           <div class="header">
-          <div class="meta">
-                <strong>Origen:</strong> MATRIZ &rarr; <strong>Destino:</strong> ${sucursal}<br/>
-                <strong>Cobertura calculada:</strong> ${diasCobertura} días (Múltiplos Frac + % Abas)<br/>
-                <strong>Ajuste de venta:</strong> ${textoAjuste}
-              </div>
             <div>
               <h1>TU COMPRA PRÁCTICA — ORDEN DE SURTIDO</h1>
               <div class="meta">
                 <strong>Origen:</strong> MATRIZ &rarr; <strong>Destino:</strong> ${sucursal}<br/>
-                <strong>Cobertura calculada:</strong> ${diasCobertura} días (Múltiplos Frac + % Abas)
+                <strong>Cobertura calculada:</strong> ${diasCobertura} días (Múltiplos Frac + % Abas)<br/>
+                <strong>Ajuste de venta:</strong> ${textoAjuste}
               </div>
             </div>
             <div class="meta" style="text-align:right;">
@@ -645,13 +694,12 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     if (!ventana) return;
 
     const fecha = new Date().toLocaleString('es-MX');
-    
     const textoAjuste =
       porcentajeVenta > 0
         ? `${tipoAjusteVenta === 'INCREMENTO' ? '+' : '-'}${porcentajeVenta}%`
         : '0%';
 
-    const filasHtml = pedidoGenerado
+    const filasHtml = pedidoOrdenado
       .map(
         (p) => `
         <tr>
@@ -748,6 +796,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     setBusquedaComp('');
     setComparativaData([]);
     setMostrarFiltros(false);
+    setShowAsignarModal(false);
     onClose();
   };
 
@@ -767,7 +816,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             <p className="text-[11px] text-slate-400">
               {paso === 'EXISTENCIAS' && 'Paso 1: Elige sucursal, días de cobertura y ajuste de venta (%) para calcular el resurtido contra stock de MATRIZ.'}
               {paso === 'CARGANDO' && 'Paso 2: Filtrando productos surtibles...'}
-              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Exporta a PDF/Excel o dispersa.`}
+              {paso === 'PEDIDO' && `Paso 3 (Revisión Previa): Solo productos a surtir del folio ${folioGenerado}. Usa Enter o ↑/↓ para cambiar cantidades rápido.`}
               {paso === 'COMPARATIVA' && 'Vista completa de existencias por sucursal comparadas contra MATRIZ.'}
             </p>
           </div>
@@ -1185,9 +1234,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         )}
 
         {/* ============================================================ */}
-       {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
+        {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
         {/* ============================================================ */}
-       {paso === 'PEDIDO' && (
+        {paso === 'PEDIDO' && (
           <div className="flex-1 flex flex-col min-h-0 space-y-4">
 
             <div className="flex flex-wrap justify-between items-center bg-[#0b0f19] p-3 rounded-xl border border-cyan-500/30 gap-2 shrink-0">
@@ -1222,67 +1271,67 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1e293b]">
-                  {[...pedidoGenerado]
-                    .sort((a, b) =>
-                      String(a.desc || '').localeCompare(String(b.desc || ''), 'es', {
-                        sensitivity: 'base',
-                      })
-                    )
-                    .map((item) => {
-                      const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
-                      return (
-                        <tr key={item.clave} className="hover:bg-slate-800/40">
-                          <td className="p-3 font-mono font-black text-[#00f0b5]">
-                            {item.ubicacion}
-                          </td>
-                          <td className="p-3">
-                            <span className="block font-bold text-white">{item.desc}</span>
-                            <span className="text-[10px] font-mono text-slate-400">
-                              {item.clave} · Frac x{item.frac}
-                            </span>
-                          </td>
-                          <td className="p-3 text-center font-mono font-bold text-cyan-400">
-                            {item.stockMatriz}
-                          </td>
-                          <td className="p-3 text-center font-mono font-bold text-slate-200">
-                            {item.existencia}
-                          </td>
-                          <td className="p-3 text-center">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              value={item.cantSolicitada}
-                              onChange={(e) =>
-                                actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
-                              }
-                              onBlur={() => normalizarCantidad(item.clave)}
-                              title={
-                                excedeMatriz
-                                  ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
-                                  : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz}`
-                              }
-                              className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
-                                excedeMatriz
-                                  ? 'border-amber-400 text-amber-300 focus:border-amber-300'
-                                  : 'border-slate-700 focus:border-cyan-400'
-                              }`}
-                            />
-                          </td>
-                          <td className="p-3 text-center">
-                            <button
-                              onClick={() => eliminarRenglon(item.clave)}
-                              className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
-                            >
-                              🗑️
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                  {pedidoOrdenado.map((item, idx) => {
+                    const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
+                    return (
+                      <tr key={item.clave} className="hover:bg-slate-800/40">
+                        <td className="p-3 font-mono font-black text-[#00f0b5]">
+                          {item.ubicacion}
+                        </td>
+                        <td className="p-3">
+                          <span className="block font-bold text-white">{item.desc}</span>
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {item.clave} · Frac x{item.frac}
+                            {item.surtidorAsignado ? ` · 👷 ${item.surtidorAsignado}` : ''}
+                          </span>
+                        </td>
+                        <td className="p-3 text-center font-mono font-bold text-cyan-400">
+                          {item.stockMatriz}
+                        </td>
+                        <td className="p-3 text-center font-mono font-bold text-slate-200">
+                          {item.existencia}
+                        </td>
+                        <td className="p-3 text-center">
+                          <input
+                            ref={(el) => {
+                              cantidadInputRefs.current[idx] = el;
+                            }}
+                            type="text"
+                            inputMode="numeric"
+                            value={item.cantSolicitada}
+                            onFocus={(e) => e.target.select()}
+                            onChange={(e) =>
+                              actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
+                            }
+                            onKeyDown={(e) => manejarTecladoCantidad(e, idx, item.clave)}
+                            onBlur={() => normalizarCantidad(item.clave)}
+                            title={
+                              excedeMatriz
+                                ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
+                                : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz} | Enter o ↑/↓ para moverte`
+                            }
+                            className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
+                              excedeMatriz
+                                ? 'border-amber-400 text-amber-300 focus:border-amber-300'
+                                : 'border-slate-700 focus:border-cyan-400'
+                            }`}
+                          />
+                        </td>
+                        <td className="p-3 text-center">
+                          <button
+                            onClick={() => eliminarRenglon(item.clave)}
+                            className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
+                          >
+                            🗑️
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            
+
             <div className="flex flex-wrap justify-between items-center gap-2 pt-2 shrink-0">
               <button
                 onClick={() => setPaso('EXISTENCIAS')}
@@ -1311,6 +1360,19 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                   🖨️ Ticket 80mm
                 </button>
                 <button
+                  type="button"
+                  onClick={() => {
+                    if (!surtidorActivo && surtidores.length > 0) {
+                      const primero = typeof surtidores[0] === 'string' ? surtidores[0] : surtidores[0].nombre;
+                      setSurtidorActivo(primero);
+                    }
+                    setShowAsignarModal(true);
+                  }}
+                  className="px-4 py-2.5 rounded-xl text-xs font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition"
+                >
+                  👷 Asignar Surtidores
+                </button>
+                <button
                   onClick={confirmarDispersion}
                   className="px-6 py-2.5 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition shadow-lg"
                 >
@@ -1320,6 +1382,166 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             </div>
           </div>
         )}
+
+        {/* ============================================================ */}
+        {/* SUB-MODAL: ASIGNAR SURTIDORES (2 COLUMNAS: SURTIDORES + ZONAS A-Z) */}
+        {/* ============================================================ */}
+        {showAsignarModal && (
+          <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="bg-[#0b0f19] border border-[#00f0b5]/40 rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+              <div className="bg-[#131b2c] px-5 py-4 border-b border-[#1e293b] flex items-center justify-between">
+                <div>
+                  <h3 className="text-base font-black text-white">
+                    📍 Dispersión Rápida por Zona / Pasillo (Ubicación Matriz)
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    1. Selecciona un surtidor a la izquierda · 2. Haz clic en una ubicación o en toda la letra a la derecha
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAsignarModal(false)}
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-black"
+                >
+                  ✕ Cerrar
+                </button>
+              </div>
+
+              <div className="flex-1 grid grid-cols-1 md:grid-cols-12 min-h-0">
+                {/* COLUMNA 1: SURTIDORES */}
+                <div className="md:col-span-4 border-r border-[#1e293b] p-4 overflow-y-auto space-y-2 bg-[#0f1624]">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-wider block mb-2">
+                    👷 Surtidores ({surtidores.length})
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => setSurtidorActivo('')}
+                    className={`w-full text-left p-3 rounded-xl border text-xs font-bold transition ${
+                      surtidorActivo === ''
+                        ? 'bg-rose-500/20 border-rose-400 text-rose-300'
+                        : 'bg-[#131b2c] border-[#1e293b] text-slate-400 hover:border-slate-600'
+                    }`}
+                  >
+                    🧹 Quitar asignación (Dejar Libre)
+                  </button>
+
+                  {surtidores.map((s, idx) => {
+                    const nombre = typeof s === 'string' ? s : s.nombre;
+                    const asignados = pedidoGenerado.filter((p) => p.surtidorAsignado === nombre);
+                    const piezas = asignados.reduce((acc, p) => acc + Number(p.cantSolicitada || 0), 0);
+                    const activo = surtidorActivo === nombre;
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setSurtidorActivo(nombre)}
+                        className={`w-full text-left p-3 rounded-xl border transition flex items-center justify-between ${
+                          activo
+                            ? 'bg-[#00f0b5]/15 border-[#00f0b5] text-white shadow-lg'
+                            : 'bg-[#131b2c] border-[#1e293b] text-slate-300 hover:border-slate-600'
+                        }`}
+                      >
+                        <div>
+                          <span className={`block text-xs font-black ${activo ? 'text-[#00f0b5]' : 'text-white'}`}>
+                            {nombre}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            {asignados.length} prod · {piezas} pzas
+                          </span>
+                        </div>
+                        {activo && (
+                          <span className="text-[10px] font-black bg-[#00f0b5] text-slate-950 px-2 py-0.5 rounded-full">
+                            ACTIVO
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* COLUMNA 2: UBICACIONES AGRUPADAS A-Z */}
+                <div className="md:col-span-8 p-4 overflow-y-auto space-y-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black text-[#00f0b5] uppercase tracking-wider">
+                      📦 Ubicaciones / Pasillos (Agrupados A-Z)
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      Asignando a:{' '}
+                      <strong className="text-amber-300">
+                        {surtidorActivo || 'Libre (Quitar asignación)'}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {ubicacionesPorLetra.map(([letra, ubicacionesDeLetra]) => (
+                    <div
+                      key={letra}
+                      className="bg-[#131b2c] border border-[#1e293b] rounded-xl p-3 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between border-b border-[#1e293b] pb-2">
+                        <span className="text-sm font-black font-mono text-amber-400">
+                          Letra {letra}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => asignarPorLetra(letra, surtidorActivo)}
+                          className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 transition"
+                        >
+                          Asignar toda la {letra} ({ubicacionesDeLetra.length} ubic.)
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {ubicacionesDeLetra.map((ubi) => {
+                          const prodsUbi = pedidoGenerado.filter(
+                            (p) => String(p.ubicacion || 'SIN-UBI').trim() === ubi
+                          );
+                          const asignadoActual = prodsUbi[0]?.surtidorAsignado || '';
+
+                          return (
+                            <button
+                              key={ubi}
+                              type="button"
+                              onClick={() => asignarPorUbicacion(ubi, surtidorActivo)}
+                              className={`px-3 py-2 rounded-lg border text-left transition ${
+                                asignadoActual
+                                  ? 'bg-[#00f0b5]/10 border-[#00f0b5]/50 text-white'
+                                  : 'bg-[#0b0f19] border-slate-700 text-slate-300 hover:border-amber-400'
+                              }`}
+                            >
+                              <span className="block font-mono text-xs font-black text-amber-300">
+                                {ubi}{' '}
+                                <span className="text-[10px] text-slate-400 font-normal">
+                                  ({prodsUbi.length})
+                                </span>
+                              </span>
+                              <span className="block text-[10px] text-slate-400">
+                                {asignadoActual ? `👷 ${asignadoActual}` : 'Sin asignar'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="bg-[#131b2c] px-5 py-3 border-t border-[#1e293b] flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowAsignarModal(false)}
+                  className="px-6 py-2 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition"
+                >
+                  ✅ Listo, volver al pedido
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ============================================================ */}
         {/* PANTALLA PEQUEÑA: SWITCHES DE CRITERIOS DEL EXCEL */}
         {/* ============================================================ */}
