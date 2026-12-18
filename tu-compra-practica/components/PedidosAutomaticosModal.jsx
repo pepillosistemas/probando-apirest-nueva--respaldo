@@ -1185,7 +1185,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         )}
 
         {/* ============================================================ */}
-        {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
+       {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
         {/* ============================================================ */}
         {paso === 'PEDIDO' && (
           <div className="flex-1 flex flex-col min-h-0 space-y-4">
@@ -1209,109 +1209,98 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
               </div>
             </div>
 
-            <div className="bg-[#0b0f19] p-3 rounded-xl border border-[#00f0b5]/30 space-y-2 shrink-0 max-h-36 overflow-y-auto">
-              <span className="text-[10px] font-black text-[#00f0b5] uppercase tracking-wider block">
-                📍 Dispersión Rápida por Zona / Pasillo (Ubicación Matriz)
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {zonasUnicas.map((zona) => (
-                  <div key={zona} className="flex items-center gap-2 bg-[#131b2c] p-2 rounded-lg border border-[#1e293b]">
-                    <span className="text-xs font-black font-mono text-amber-400 px-2 py-1 bg-amber-500/10 rounded">
-                      Zona {zona}
-                    </span>
-                    <select
-                      onChange={(e) => asignarPorZona(zona, e.target.value)}
-                      defaultValue=""
-                      className="flex-1 bg-[#0b0f19] border border-slate-700 rounded-lg p-1.5 text-xs text-white focus:outline-none focus:border-[#00f0b5]"
-                    >
-                      <option value="">Asignar surtidor...</option>
-                      {surtidores.map((s, idx) => {
-                        const nombre = typeof s === 'string' ? s : s.nombre;
-                        return (
-                          <option key={idx} value={nombre}>
-                            {nombre}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div className="flex-1 overflow-y-auto border border-[#1e293b] rounded-xl bg-[#0b0f19]">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-[#1e293b]">
                   <tr>
                     <th className="p-3">Ubicación</th>
                     <th className="p-3">Producto</th>
+                    <th className="p-3 text-center">Exist. Matriz</th>
+                    <th className="p-3 text-center">Exist. Sucursal</th>
                     <th className="p-3 text-center">Cant. Surtir</th>
                     <th className="p-3">Surtidor Asignado</th>
                     <th className="p-3 text-center">Quitar</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1e293b]">
-                  {pedidoGenerado.map((item) => {
-                    const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
-                    return (
-                      <tr key={item.clave} className="hover:bg-slate-800/40">
-                        <td className="p-3 font-mono font-black text-[#00f0b5]">{item.ubicacion}</td>
-                        <td className="p-3">
-                          <span className="block font-bold text-white">{item.desc}</span>
-                          <span className="text-[10px] font-mono text-slate-400">
-                            {item.clave} · Frac x{item.frac} · Matriz: {item.stockMatriz} · Suc: {item.existencia}
-                          </span>
-                        </td>
-                        <td className="p-3 text-center">
-                          <input
-                            type="number"
-                            min={1}
-                            step={item.frac}
-                            value={item.cantSolicitada}
-                            onChange={(e) => actualizarCantidad(item.clave, e.target.value)}
-                            onBlur={() => normalizarCantidad(item.clave)}
-                            title={
-                              excedeMatriz
-                                ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
-                                : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz}`
-                            }
-                            className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
-                              excedeMatriz
-                                ? 'border-amber-400 text-amber-300 focus:border-amber-300'
-                                : 'border-slate-700 focus:border-cyan-400'
-                            }`}
-                          />
-                        </td>
-                        <td className="p-3">
-                          <select
-                            value={item.surtidorAsignado}
-                            onChange={(e) => asignarIndividual(item.clave, e.target.value)}
-                            className={`w-full bg-[#131b2c] border rounded-lg p-1.5 text-xs font-bold focus:outline-none ${
-                              item.surtidorAsignado ? 'border-[#00f0b5] text-[#00f0b5]' : 'border-slate-700 text-slate-400'
-                            }`}
-                          >
-                            <option value="">-- Libre --</option>
-                            {surtidores.map((s, idx) => {
-                              const nombre = typeof s === 'string' ? s : s.nombre;
-                              return (
-                                <option key={idx} value={nombre}>
-                                  {nombre}
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </td>
-                        <td className="p-3 text-center">
-                          <button
-                            onClick={() => eliminarRenglon(item.clave)}
-                            className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
-                          >
-                            🗑️
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {[...pedidoGenerado]
+                    .sort((a, b) =>
+                      String(a.desc || '').localeCompare(String(b.desc || ''), 'es', {
+                        sensitivity: 'base',
+                      })
+                    )
+                    .map((item) => {
+                      const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
+                      return (
+                        <tr key={item.clave} className="hover:bg-slate-800/40">
+                          <td className="p-3 font-mono font-black text-[#00f0b5]">
+                            {item.ubicacion}
+                          </td>
+                          <td className="p-3">
+                            <span className="block font-bold text-white">{item.desc}</span>
+                            <span className="text-[10px] font-mono text-slate-400">
+                              {item.clave} · Frac x{item.frac}
+                            </span>
+                          </td>
+                          <td className="p-3 text-center font-mono font-bold text-cyan-400">
+                            {item.stockMatriz}
+                          </td>
+                          <td className="p-3 text-center font-mono font-bold text-slate-200">
+                            {item.existencia}
+                          </td>
+                          <td className="p-3 text-center">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={item.cantSolicitada}
+                              onChange={(e) =>
+                                actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
+                              }
+                              onBlur={() => normalizarCantidad(item.clave)}
+                              title={
+                                excedeMatriz
+                                  ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
+                                  : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz}`
+                              }
+                              className={`w-20 text-center bg-[#131b2c] border rounded-lg px-2 py-1.5 font-mono font-black text-white focus:outline-none ${
+                                excedeMatriz
+                                  ? 'border-amber-400 text-amber-300 focus:border-amber-300'
+                                  : 'border-slate-700 focus:border-cyan-400'
+                              }`}
+                            />
+                          </td>
+                          <td className="p-3">
+                            <select
+                              value={item.surtidorAsignado}
+                              onChange={(e) => asignarIndividual(item.clave, e.target.value)}
+                              className={`w-full bg-[#131b2c] border rounded-lg p-1.5 text-xs font-bold focus:outline-none ${
+                                item.surtidorAsignado
+                                  ? 'border-[#00f0b5] text-[#00f0b5]'
+                                  : 'border-slate-700 text-slate-400'
+                              }`}
+                            >
+                              <option value="">-- Libre --</option>
+                              {surtidores.map((s, idx) => {
+                                const nombre = typeof s === 'string' ? s : s.nombre;
+                                return (
+                                  <option key={idx} value={nombre}>
+                                    {nombre}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </td>
+                          <td className="p-3 text-center">
+                            <button
+                              onClick={() => eliminarRenglon(item.clave)}
+                              className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
+                            >
+                              🗑️
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                 </tbody>
               </table>
             </div>
@@ -1353,7 +1342,6 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
             </div>
           </div>
         )}
-
         {/* ============================================================ */}
         {/* PANTALLA PEQUEÑA: SWITCHES DE CRITERIOS DEL EXCEL */}
         {/* ============================================================ */}

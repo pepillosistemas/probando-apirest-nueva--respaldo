@@ -14,7 +14,7 @@ export default function DireccionView() {
   const [showPedidosModal, setShowPedidosModal] = useState(false);
   const [showRecibosModal, setShowRecibosModal] = useState(false);
   
-  // --- PEGA AQUÍ EL BLOQUE A ---
+  
   const PIN_MAESTRO = '2026'; // Cambia este número por tu PIN secreto
   const [accesoDireccion, setAccesoDireccion] = useState(false);
   const [pinInput, setPinInput] = useState('');
