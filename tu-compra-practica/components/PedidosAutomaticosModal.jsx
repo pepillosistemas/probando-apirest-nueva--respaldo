@@ -1187,7 +1187,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         {/* ============================================================ */}
        {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
         {/* ============================================================ */}
-        {paso === 'PEDIDO' && (
+       {paso === 'PEDIDO' && (
           <div className="flex-1 flex flex-col min-h-0 space-y-4">
 
             <div className="flex flex-wrap justify-between items-center bg-[#0b0f19] p-3 rounded-xl border border-cyan-500/30 gap-2 shrink-0">
@@ -1218,7 +1218,6 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                     <th className="p-3 text-center">Exist. Matriz</th>
                     <th className="p-3 text-center">Exist. Sucursal</th>
                     <th className="p-3 text-center">Cant. Surtir</th>
-                    <th className="p-3">Surtidor Asignado</th>
                     <th className="p-3 text-center">Quitar</th>
                   </tr>
                 </thead>
@@ -1269,27 +1268,6 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                               }`}
                             />
                           </td>
-                          <td className="p-3">
-                            <select
-                              value={item.surtidorAsignado}
-                              onChange={(e) => asignarIndividual(item.clave, e.target.value)}
-                              className={`w-full bg-[#131b2c] border rounded-lg p-1.5 text-xs font-bold focus:outline-none ${
-                                item.surtidorAsignado
-                                  ? 'border-[#00f0b5] text-[#00f0b5]'
-                                  : 'border-slate-700 text-slate-400'
-                              }`}
-                            >
-                              <option value="">-- Libre --</option>
-                              {surtidores.map((s, idx) => {
-                                const nombre = typeof s === 'string' ? s : s.nombre;
-                                return (
-                                  <option key={idx} value={nombre}>
-                                    {nombre}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </td>
                           <td className="p-3 text-center">
                             <button
                               onClick={() => eliminarRenglon(item.clave)}
@@ -1304,7 +1282,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                 </tbody>
               </table>
             </div>
-
+            
             <div className="flex flex-wrap justify-between items-center gap-2 pt-2 shrink-0">
               <button
                 onClick={() => setPaso('EXISTENCIAS')}
