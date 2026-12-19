@@ -93,11 +93,13 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
   const [folioGenerado, setFolioGenerado] = useState('');
   const [pedidoGenerado, setPedidoGenerado] = useState([]);
 
-  // Modal de Asignación de Surtidores (2 columnas)
+  // Modal de Asignación de Surtidores (2 columnas: Surtidores + Iconos/Criterios o Ubicaciones A-Z)
   const [showAsignarModal, setShowAsignarModal] = useState(false);
   const [surtidorActivo, setSurtidorActivo] = useState('');
+  const [modoAsignacion, setModoAsignacion] = useState('CRITERIOS'); // 'CRITERIOS' | 'UBICACIONES'
 
-  // Renglón activo y referencias para navegar con Enter / Flechas arriba-abajo en Cant. Surtir
+  // Buscador rápido, renglón activo y referencias para navegar con Enter / Flechas arriba-abajo en Cant. Surtir
+  const [busquedaPedido, setBusquedaPedido] = useState('');
   const [claveActiva, setClaveActiva] = useState(null);
   const cantidadInputRefs = useRef([]);
 
@@ -458,6 +460,18 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     [pedidoGenerado]
   );
 
+  // Filtro rápido en tiempo real para la pantalla de revisión (busca por producto, clave o ubicación)
+  const pedidoFiltrado = useMemo(() => {
+    const q = busquedaPedido.trim().toLowerCase();
+    if (!q) return pedidoOrdenado;
+    return pedidoOrdenado.filter(
+      (item) =>
+        String(item.desc || '').toLowerCase().includes(q) ||
+        String(item.clave || '').toLowerCase().includes(q) ||
+        String(item.ubicacion || '').toLowerCase().includes(q)
+    );
+  }, [pedidoOrdenado, busquedaPedido]);
+
   // Solo los productos con cantidad mayor a 0 (los en 0 se excluyen de dispersión, Excel, PDF y Ticket)
   const pedidoValido = useMemo(
     () => pedidoOrdenado.filter((p) => Number(p.cantSolicitada) > 0),
@@ -478,6 +492,50 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     }
 
     return Object.entries(mapa).sort(([a], [b]) => a.localeCompare(b, 'es'));
+  }, [pedidoValido]);
+
+  // Agrupación por Iconos / Criterios (Empaque, Mercado/Marca y Estatus) solo de productos con cantidad > 0
+  const gruposPorCriterios = useMemo(() => {
+    const secciones = [
+      {
+        campo: 'emp',
+        titulo: '📦 Por Empaque / Tipo de Surtido',
+        opciones: CRITERIOS_EXCEL.emp,
+        obtenerValor: (p) => p.emp || '🥫',
+      },
+      {
+        campo: 'mer',
+        titulo: '🏷️ Por Mercado / Marca',
+        opciones: CRITERIOS_EXCEL.mer,
+        obtenerValor: (p) => (p.mer ? p.mer : 'SIN_MER'),
+      },
+      {
+        campo: 'estatus',
+        titulo: '🚦 Por Estatus (Activo / Rojo)',
+        opciones: CRITERIOS_EXCEL.estatus,
+        obtenerValor: (p) => p.estatusCat || '🟢',
+      },
+    ];
+
+    return secciones
+      .map((sec) => {
+        const items = sec.opciones
+          .map((op) => {
+            const prods = pedidoValido.filter((p) => sec.obtenerValor(p) === op.id);
+            const piezas = prods.reduce((acc, p) => acc + Number(p.cantSolicitada || 0), 0);
+            const surtidoresUnicos = [...new Set(prods.map((p) => p.surtidorAsignado).filter(Boolean))];
+            return {
+              ...op,
+              campo: sec.campo,
+              productos: prods,
+              piezas,
+              surtidoresUnicos,
+            };
+          })
+          .filter((g) => g.productos.length > 0);
+        return { ...sec, items };
+      })
+      .filter((sec) => sec.items.length > 0);
   }, [pedidoValido]);
 
   const totalPiezasPedido = useMemo(
@@ -520,10 +578,83 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     }, 180);
   };
 
+  // Abrir modal de Asignar Surtidores
+  const abrirModalAsignar = (modoInicial = 'CRITERIOS') => {
+    if (!surtidorActivo && surtidores.length > 0) {
+      const primero = typeof surtidores[0] === 'string' ? surtidores[0] : surtidores[0].nombre;
+      setSurtidorActivo(primero);
+    }
+    setModoAsignacion(modoInicial);
+    setShowAsignarModal(true);
+  };
+
+  // Guardar respaldo del pedido en archivo (.json) y pasar directo a Asignar Surtidores por Iconos
+  const guardarPedidoYAsignar = () => {
+    if (pedidoValido.length === 0) {
+      alert('No hay productos con cantidad mayor a 0 para guardar.');
+      return;
+    }
+
+    const respaldo = {
+      folio: folioGenerado,
+      sucursal,
+      diasCobertura,
+      tipoAjusteVenta,
+      porcentajeVenta,
+      guardadoEn: new Date().toISOString(),
+      totalProductos: pedidoValido.length,
+      totalPiezas: totalPiezasPedido,
+      productos: pedidoValido,
+    };
+
+    try {
+      localStorage.setItem(BORRADOR_PEDIDO_KEY, JSON.stringify({
+        sucursal,
+        diasCobertura,
+        folioGenerado,
+        pedidoGenerado,
+        actualizadoEn: Date.now(),
+      }));
+    } catch (err) {
+      console.error('Error guardando respaldo en localStorage:', err);
+    }
+
+    const blob = new Blob([JSON.stringify(respaldo, null, 2)], {
+      type: 'application/json;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const fecha = new Date().toISOString().slice(0, 10);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Respaldo_${folioGenerado}_${sucursal.replace(/\s+/g, '_')}_${fecha}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+
+    abrirModalAsignar('CRITERIOS');
+  };
+
+  // Asignar todos los productos que coincidan con un Icono / Criterio
+  const asignarPorCriterio = (campo, idValor, nombreSurtidor) => {
+    setPedidoGenerado((prev) =>
+      prev.map((item) => {
+        if (Number(item.cantSolicitada) <= 0) return item;
+        let valorItem = '';
+        if (campo === 'emp') valorItem = item.emp || '🥫';
+        else if (campo === 'mer') valorItem = item.mer ? item.mer : 'SIN_MER';
+        else if (campo === 'estatus') valorItem = item.estatusCat || '🟢';
+
+        return valorItem === idValor
+          ? { ...item, surtidorAsignado: nombreSurtidor }
+          : item;
+      })
+    );
+  };
+
   // Asignar toda una letra (A, B, C...)
   const asignarPorLetra = (letra, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
+        Number(item.cantSolicitada) > 0 &&
         String(item.ubicacion || 'SIN-UBI').trim().charAt(0).toUpperCase() === letra
           ? { ...item, surtidorAsignado: nombreSurtidor }
           : item
@@ -535,6 +666,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
   const asignarPorUbicacion = (ubicacion, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
+        Number(item.cantSolicitada) > 0 &&
         String(item.ubicacion || 'SIN-UBI').trim() === ubicacion
           ? { ...item, surtidorAsignado: nombreSurtidor }
           : item
@@ -847,6 +979,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     setProgreso(0);
     setPedidoGenerado([]);
     setBusqueda('');
+    setBusquedaPedido('');
     setBusquedaComp('');
     setComparativaData([]);
     setMostrarFiltros(false);
@@ -1292,7 +1425,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         {/* PANTALLA 3: REVISIÓN PREVIA (SOLO LO QUE SE SURTIRÁ) */}
         {/* ============================================================ */}
         {paso === 'PEDIDO' && (
-          <div className="flex-1 flex flex-col min-h-0 space-y-4">
+          <div className="flex-1 flex flex-col min-h-0 space-y-3">
 
             <div className="flex flex-wrap justify-between items-center bg-[#0b0f19] p-3 rounded-xl border border-cyan-500/30 gap-2 shrink-0">
               <div className="flex items-center gap-3">
@@ -1313,6 +1446,36 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
               </div>
             </div>
 
+            {/* Buscador rápido en tiempo real */}
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="relative flex-1">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">
+                  🔍
+                </span>
+                <input
+                  type="text"
+                  value={busquedaPedido}
+                  onChange={(e) => setBusquedaPedido(e.target.value)}
+                  placeholder="Buscar rápido por producto, clave o ubicación..."
+                  className="w-full bg-[#0b0f19] border border-slate-700 rounded-xl pl-8 pr-8 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400"
+                />
+                {busquedaPedido && (
+                  <button
+                    type="button"
+                    onClick={() => setBusquedaPedido('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              {busquedaPedido && (
+                <span className="text-[11px] font-mono text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-2 rounded-xl shrink-0">
+                  {pedidoFiltrado.length} / {pedidoOrdenado.length}
+                </span>
+              )}
+            </div>
+
             <div className="flex-1 overflow-y-auto border border-[#1e293b] rounded-xl bg-[#0b0f19]">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-900 text-slate-400 uppercase font-bold sticky top-0 border-b border-[#1e293b]">
@@ -1326,82 +1489,100 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#1e293b]">
-                  {pedidoOrdenado.map((item, idx) => {
-                    const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
-                    const esActivo = claveActiva === item.clave;
-                    const enCero = Number(item.cantSolicitada || 0) <= 0;
-                    return (
-                      <tr
-                        key={item.clave}
-                        className={`transition-colors ${
-                          esActivo
-                            ? 'bg-cyan-500/15'
-                            : enCero
-                            ? 'opacity-40 bg-rose-950/20'
-                            : 'hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <td className="p-3 font-mono font-black text-[#00f0b5]">
-                          {item.ubicacion}
-                        </td>
-                        <td className="p-3">
-                          <span className="block font-bold text-white">{item.desc}</span>
-                          <span className="text-[10px] font-mono text-slate-400">
-                            {item.clave} · Frac x{item.frac}
-                            {item.surtidorAsignado ? ` · 👷 ${item.surtidorAsignado}` : ''}
-                            {enCero ? ' · Excluido (0)' : ''}
-                          </span>
-                        </td>
-                        <td className="p-3 text-center font-mono font-bold text-cyan-400">
-                          {item.stockMatriz}
-                        </td>
-                        <td className="p-3 text-center font-mono font-bold text-slate-200">
-                          {item.existencia}
-                        </td>
-                        <td className="p-3 text-center">
-                          <input
-                            ref={(el) => {
-                              cantidadInputRefs.current[idx] = el;
-                            }}
-                            type="text"
-                            inputMode="numeric"
-                            value={item.cantSolicitada}
-                            onFocus={(e) => {
-                              setClaveActiva(item.clave);
-                              e.target.select();
-                            }}
-                            onChange={(e) =>
-                              actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
-                            }
-                            onKeyDown={(e) => manejarTecladoCantidad(e, idx, item.clave)}
-                            onBlur={() => normalizarCantidad(item.clave)}
-                            title={
-                              excedeMatriz
-                                ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
-                                : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz} | Enter o ↑/↓ para moverte`
-                            }
-                            className={`w-20 text-center border rounded-lg px-2 py-1.5 font-mono font-black focus:outline-none transition-colors ${
-                              excedeMatriz
-                                ? 'bg-amber-500/20 border-amber-400 text-amber-300 focus:border-amber-300'
-                                : esActivo
-                                ? 'bg-cyan-500/25 border-cyan-400 text-white ring-2 ring-cyan-400/30'
-                                : enCero
-                                ? 'bg-rose-950/30 border-rose-500/40 text-rose-300'
-                                : 'bg-[#131b2c] border-slate-700 text-white focus:border-cyan-400'
-                            }`}
-                          />
-                        </td>
-                        <td className="p-3 text-center">
-                          <button
-                            onClick={() => eliminarRenglon(item.clave)}
-                            className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
-                          >
-                            🗑️
-                          </button>
+                  {(() => {
+                    cantidadInputRefs.current = [];
+                    return pedidoFiltrado.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="p-8 text-center text-slate-500">
+                          No se encontraron productos con "{busquedaPedido}".
                         </td>
                       </tr>
+                    ) : (
+                      pedidoFiltrado.map((item, idx) => {
+                        const excedeMatriz = Number(item.cantSolicitada) > item.stockMatriz;
+                        const esActivo = claveActiva === item.clave;
+                        const enCero = Number(item.cantSolicitada || 0) <= 0;
+                        return (
+                          <tr
+                            key={item.clave}
+                            className={`transition-colors ${
+                              esActivo
+                                ? 'bg-cyan-500/15'
+                                : enCero
+                                ? 'opacity-40 bg-rose-950/20'
+                                : 'hover:bg-slate-800/40'
+                            }`}
+                          >
+                            <td className="p-3 font-mono font-black text-[#00f0b5]">
+                              {item.ubicacion}
+                            </td>
+                            <td className="p-3">
+                              <span className="block font-bold text-white">{item.desc}</span>
+                              <span className="text-[10px] font-mono text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                <span>{item.clave} · Frac x{item.frac}</span>
+                                <span>{item.estatusCat || '🟢'}</span>
+                                <span>{item.emp || '🥫'}</span>
+                                {item.mer && <span>{item.mer}</span>}
+                                {item.surtidorAsignado && (
+                                  <span className="text-[#00f0b5] font-bold">
+                                    · 👷 {item.surtidorAsignado}
+                                  </span>
+                                )}
+                                {enCero && <span className="text-rose-400 font-bold">· Excluido (0)</span>}
+                              </span>
+                            </td>
+                            <td className="p-3 text-center font-mono font-bold text-cyan-400">
+                              {item.stockMatriz}
+                            </td>
+                            <td className="p-3 text-center font-mono font-bold text-slate-200">
+                              {item.existencia}
+                            </td>
+                            <td className="p-3 text-center">
+                              <input
+                                ref={(el) => {
+                                  cantidadInputRefs.current[idx] = el;
+                                }}
+                                type="text"
+                                inputMode="numeric"
+                                value={item.cantSolicitada}
+                                onFocus={(e) => {
+                                  setClaveActiva(item.clave);
+                                  e.target.select();
+                                }}
+                                onChange={(e) =>
+                                  actualizarCantidad(item.clave, e.target.value.replace(/\D/g, ''))
+                                }
+                                onKeyDown={(e) => manejarTecladoCantidad(e, idx, item.clave)}
+                                onBlur={() => normalizarCantidad(item.clave)}
+                                title={
+                                  excedeMatriz
+                                    ? `Supera el stock disponible en MATRIZ (${item.stockMatriz})`
+                                    : `Múltiplo: x${item.frac} | Stock en MATRIZ: ${item.stockMatriz} | Enter o ↑/↓ para moverte`
+                                }
+                                className={`w-20 text-center border rounded-lg px-2 py-1.5 font-mono font-black focus:outline-none transition-colors ${
+                                  excedeMatriz
+                                    ? 'bg-amber-500/20 border-amber-400 text-amber-300 focus:border-amber-300'
+                                    : esActivo
+                                    ? 'bg-cyan-500/25 border-cyan-400 text-white ring-2 ring-cyan-400/30'
+                                    : enCero
+                                    ? 'bg-rose-950/30 border-rose-500/40 text-rose-300'
+                                    : 'bg-[#131b2c] border-slate-700 text-white focus:border-cyan-400'
+                                }`}
+                              />
+                            </td>
+                            <td className="p-3 text-center">
+                              <button
+                                onClick={() => eliminarRenglon(item.clave)}
+                                className="text-rose-500 hover:text-rose-400 p-1 rounded hover:bg-rose-500/10"
+                              >
+                                🗑️
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
                     );
-                  })}
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -1422,38 +1603,39 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={imprimirPDF}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition"
+                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition"
                 >
                   📄 PDF
                 </button>
                 <button
                   onClick={exportarExcel}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition"
                 >
                   📊 Excel
                 </button>
                 <button
                   onClick={imprimirTicket}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white transition"
+                  className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white transition"
                 >
                   🖨️ Ticket 80mm
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!surtidorActivo && surtidores.length > 0) {
-                      const primero = typeof surtidores[0] === 'string' ? surtidores[0] : surtidores[0].nombre;
-                      setSurtidorActivo(primero);
-                    }
-                    setShowAsignarModal(true);
-                  }}
+                  onClick={guardarPedidoYAsignar}
+                  className="px-4 py-2.5 rounded-xl text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-white transition shadow"
+                >
+                  💾 Guardar Pedido y Asignar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirModalAsignar('CRITERIOS')}
                   className="px-4 py-2.5 rounded-xl text-xs font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 transition"
                 >
                   👷 Asignar Surtidores
                 </button>
                 <button
                   onClick={confirmarDispersion}
-                  className="px-6 py-2.5 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition shadow-lg"
+                  className="px-5 py-2.5 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition shadow-lg"
                 >
                   🚀 Dispersar a Surtidores
                 </button>
@@ -1463,24 +1645,24 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         )}
 
         {/* ============================================================ */}
-        {/* SUB-MODAL: ASIGNAR SURTIDORES (2 COLUMNAS: SURTIDORES + ZONAS A-Z) */}
+        {/* SUB-MODAL: ASIGNAR SURTIDORES (2 COLUMNAS: SURTIDORES + ICONOS / UBICACIONES) */}
         {/* ============================================================ */}
         {showAsignarModal && (
           <div className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-[#0b0f19] border border-[#00f0b5]/40 rounded-2xl w-full max-w-4xl h-[82vh] flex flex-col shadow-2xl overflow-hidden">
-              <div className="bg-[#131b2c] px-5 py-4 border-b border-[#1e293b] flex items-center justify-between">
+            <div className="bg-[#0b0f19] border border-[#00f0b5]/40 rounded-2xl w-full max-w-5xl h-[84vh] flex flex-col shadow-2xl overflow-hidden">
+              <div className="bg-[#131b2c] px-5 py-4 border-b border-[#1e293b] flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-black text-white">
-                    📍 Dispersión Rápida por Zona / Pasillo (Ubicación Matriz)
+                    📍 Dispersión Rápida a Surtidores (Por Iconos de Criterios o Ubicación Matriz)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    1. Selecciona un surtidor a la izquierda · 2. Haz clic en una ubicación o en toda la letra a la derecha
+                    1. Selecciona un surtidor a la izquierda · 2. Asigna por icono de surtido o por pasillo/letra a la derecha
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowAsignarModal(false)}
-                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-black"
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg text-xs font-black shrink-0"
                 >
                   ✕ Cerrar
                 </button>
@@ -1540,12 +1722,33 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                   })}
                 </div>
 
-                {/* COLUMNA 2: UBICACIONES AGRUPADAS A-Z */}
+                {/* COLUMNA 2: PESTAÑAS (ICONOS DE CRITERIOS vs UBICACIONES A-Z) */}
                 <div className="md:col-span-8 p-4 overflow-y-auto space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black text-[#00f0b5] uppercase tracking-wider">
-                      📦 Ubicaciones / Pasillos (Agrupados A-Z)
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1e293b] pb-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setModoAsignacion('CRITERIOS')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          modoAsignacion === 'CRITERIOS'
+                            ? 'bg-[#00f0b5] text-slate-950 shadow'
+                            : 'bg-[#131b2c] text-slate-300 border border-[#1e293b] hover:border-slate-600'
+                        }`}
+                      >
+                        🎯 Por Iconos / Criterios
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setModoAsignacion('UBICACIONES')}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-black transition ${
+                          modoAsignacion === 'UBICACIONES'
+                            ? 'bg-[#00f0b5] text-slate-950 shadow'
+                            : 'bg-[#131b2c] text-slate-300 border border-[#1e293b] hover:border-slate-600'
+                        }`}
+                      >
+                        📦 Por Ubicaciones (A-Z)
+                      </button>
+                    </div>
                     <span className="text-xs text-slate-400">
                       Asignando a:{' '}
                       <strong className="text-amber-300">
@@ -1554,67 +1757,137 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                     </span>
                   </div>
 
-                  {ubicacionesPorLetra.map(([letra, ubicacionesDeLetra]) => (
-                    <div
-                      key={letra}
-                      className="bg-[#131b2c] border border-[#1e293b] rounded-xl p-3 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between border-b border-[#1e293b] pb-2">
-                        <span className="text-sm font-black font-mono text-amber-400">
-                          Letra {letra}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => asignarPorLetra(letra, surtidorActivo)}
-                          className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 transition"
+                  {/* VISTA 1: POR ICONOS / CRITERIOS */}
+                  {modoAsignacion === 'CRITERIOS' && (
+                    <div className="space-y-4">
+                      {gruposPorCriterios.map((seccion) => (
+                        <div
+                          key={seccion.campo}
+                          className="bg-[#131b2c] border border-[#1e293b] rounded-xl p-3.5 space-y-3"
                         >
-                          Asignar toda la {letra} ({ubicacionesDeLetra.length} ubic.)
-                        </button>
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        {ubicacionesDeLetra.map((ubi) => {
-                          const prodsUbi = pedidoValido.filter(
-                            (p) => String(p.ubicacion || 'SIN-UBI').trim() === ubi
-                          );
-                          const asignadoActual = prodsUbi[0]?.surtidorAsignado || '';
-
-                          return (
-                            <button
-                              key={ubi}
-                              type="button"
-                              onClick={() => asignarPorUbicacion(ubi, surtidorActivo)}
-                              className={`px-3 py-2 rounded-lg border text-left transition ${
-                                asignadoActual
-                                  ? 'bg-[#00f0b5]/10 border-[#00f0b5]/50 text-white'
-                                  : 'bg-[#0b0f19] border-slate-700 text-slate-300 hover:border-amber-400'
-                              }`}
-                            >
-                              <span className="block font-mono text-xs font-black text-amber-300">
-                                {ubi}{' '}
-                                <span className="text-[10px] text-slate-400 font-normal">
-                                  ({prodsUbi.length})
-                                </span>
-                              </span>
-                              <span className="block text-[10px] text-slate-400">
-                                {asignadoActual ? `👷 ${asignadoActual}` : 'Sin asignar'}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                          <span className="block text-xs font-black text-cyan-400 uppercase tracking-wider">
+                            {seccion.titulo}
+                          </span>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            {seccion.items.map((grupo) => {
+                              const tieneAsignado = grupo.surtidoresUnicos.length > 0;
+                              return (
+                                <button
+                                  key={`${seccion.campo}-${grupo.id}`}
+                                  type="button"
+                                  onClick={() =>
+                                    asignarPorCriterio(seccion.campo, grupo.id, surtidorActivo)
+                                  }
+                                  className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                                    tieneAsignado
+                                      ? 'bg-[#00f0b5]/10 border-[#00f0b5]/50 text-white'
+                                      : 'bg-[#0b0f19] border-slate-700 text-slate-200 hover:border-amber-400'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <span className="text-2xl shrink-0">{grupo.icono}</span>
+                                    <div className="min-w-0">
+                                      <span className="block text-xs font-black text-white truncate">
+                                        {grupo.label}
+                                      </span>
+                                      <span className="block text-[10px] font-mono text-amber-300">
+                                        {grupo.productos.length} prod · {grupo.piezas} pzas
+                                      </span>
+                                      <span className="block text-[10px] text-slate-400 truncate">
+                                        {tieneAsignado
+                                          ? `👷 ${grupo.surtidoresUnicos.join(', ')}`
+                                          : 'Sin asignar'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <span className="text-[10px] font-black text-cyan-300 bg-cyan-500/15 px-2 py-1 rounded-lg shrink-0">
+                                    Asignar
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+
+                  {/* VISTA 2: POR UBICACIONES A-Z */}
+                  {modoAsignacion === 'UBICACIONES' && (
+                    <div className="space-y-4">
+                      {ubicacionesPorLetra.map(([letra, ubicacionesDeLetra]) => (
+                        <div
+                          key={letra}
+                          className="bg-[#131b2c] border border-[#1e293b] rounded-xl p-3 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between border-b border-[#1e293b] pb-2">
+                            <span className="text-sm font-black font-mono text-amber-400">
+                              Letra {letra}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => asignarPorLetra(letra, surtidorActivo)}
+                              className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 transition"
+                            >
+                              Asignar toda la {letra} ({ubicacionesDeLetra.length} ubic.)
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            {ubicacionesDeLetra.map((ubi) => {
+                              const prodsUbi = pedidoValido.filter(
+                                (p) => String(p.ubicacion || 'SIN-UBI').trim() === ubi
+                              );
+                              const asignadoActual = prodsUbi[0]?.surtidorAsignado || '';
+
+                              return (
+                                <button
+                                  key={ubi}
+                                  type="button"
+                                  onClick={() => asignarPorUbicacion(ubi, surtidorActivo)}
+                                  className={`px-3 py-2 rounded-lg border text-left transition ${
+                                    asignadoActual
+                                      ? 'bg-[#00f0b5]/10 border-[#00f0b5]/50 text-white'
+                                      : 'bg-[#0b0f19] border-slate-700 text-slate-300 hover:border-amber-400'
+                                  }`}
+                                >
+                                  <span className="block font-mono text-xs font-black text-amber-300">
+                                    {ubi}{' '}
+                                    <span className="text-[10px] text-slate-400 font-normal">
+                                      ({prodsUbi.length})
+                                    </span>
+                                  </span>
+                                  <span className="block text-[10px] text-slate-400">
+                                    {asignadoActual ? `👷 ${asignadoActual}` : 'Sin asignar'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              <div className="bg-[#131b2c] px-5 py-3 border-t border-[#1e293b] flex justify-end">
+              <div className="bg-[#131b2c] px-5 py-3 border-t border-[#1e293b] flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAsignarModal(false)}
-                  className="px-6 py-2 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition"
+                  className="px-5 py-2 rounded-xl text-xs font-black bg-slate-700 hover:bg-slate-600 text-white transition"
                 >
-                  ✅ Listo, volver al pedido
+                  ✅ Volver al pedido
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAsignarModal(false);
+                    confirmarDispersion();
+                  }}
+                  className="px-6 py-2 rounded-xl text-xs font-black bg-[#00f0b5] hover:bg-[#00d69f] text-slate-950 transition shadow-lg"
+                >
+                  🚀 Dispersar a Surtidores
                 </button>
               </div>
             </div>
