@@ -18,9 +18,17 @@ export function useSurtidorController(surtidorActivo) {
 
   const lastFolioRef = useRef(null);
 
-  const misProductosAsignados = productos.filter(
-    (p) => p.folio && (p.surtidorAsignado === surtidorActivo || p.surtidorReal === surtidorActivo)
-  );
+  const misProductosAsignados = productos
+    .filter(
+      (p) => p.folio && (p.surtidorAsignado === surtidorActivo || p.surtidorReal === surtidorActivo)
+    )
+    .sort((a, b) =>
+      String(a.ubicacion || 'ZZZ').trim().localeCompare(
+        String(b.ubicacion || 'ZZZ').trim(),
+        'es',
+        { numeric: true, sensitivity: 'base' }
+      )
+    );
 
   const misPendientes = misProductosAsignados.filter((p) => p.estatus === 'EN_PROCESO');
   const folioActivo = misPendientes.length > 0 ? misPendientes[0].folio : null;

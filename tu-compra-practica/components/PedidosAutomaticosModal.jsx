@@ -633,7 +633,19 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     abrirModalAsignar('CRITERIOS');
   };
 
-  // Asignar todos los productos que coincidan con un Icono / Criterio
+  // Candado: al asignar a un surtidor, SOLO toma productos libres (!item.surtidorAsignado).
+  // Solo se libera si Dirección elige explícitamente "Quitar asignación" (nombreSurtidor === '').
+  const aplicarAsignacionSegura = (item, nombreSurtidor) => {
+    if (nombreSurtidor === '') {
+      return { ...item, surtidorAsignado: '' };
+    }
+    if (item.surtidorAsignado) {
+      return item;
+    }
+    return { ...item, surtidorAsignado: nombreSurtidor };
+  };
+
+  // Asignar todos los productos LIBRES que coincidan con un Icono / Criterio
   const asignarPorCriterio = (campo, idValor, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) => {
@@ -644,31 +656,31 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
         else if (campo === 'estatus') valorItem = item.estatusCat || '🟢';
 
         return valorItem === idValor
-          ? { ...item, surtidorAsignado: nombreSurtidor }
+          ? aplicarAsignacionSegura(item, nombreSurtidor)
           : item;
       })
     );
   };
 
-  // Asignar toda una letra (A, B, C...)
+  // Asignar toda una letra (A, B, C...) respetando lo ya asignado a otros surtidores
   const asignarPorLetra = (letra, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
         Number(item.cantSolicitada) > 0 &&
         String(item.ubicacion || 'SIN-UBI').trim().charAt(0).toUpperCase() === letra
-          ? { ...item, surtidorAsignado: nombreSurtidor }
+          ? aplicarAsignacionSegura(item, nombreSurtidor)
           : item
       )
     );
   };
 
-  // Asignar una ubicación/pasillo específico (ej. K23)
+  // Asignar una ubicación/pasillo específico (ej. K23) respetando lo ya asignado
   const asignarPorUbicacion = (ubicacion, nombreSurtidor) => {
     setPedidoGenerado((prev) =>
       prev.map((item) =>
         Number(item.cantSolicitada) > 0 &&
         String(item.ubicacion || 'SIN-UBI').trim() === ubicacion
-          ? { ...item, surtidorAsignado: nombreSurtidor }
+          ? aplicarAsignacionSegura(item, nombreSurtidor)
           : item
       )
     );
@@ -940,6 +952,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
     ventana.document.close();
   };
 
+  // Dispersa ya ordenado por Ubicación (*, números, A-Z) para que el surtidor no reciba nada aleatorio
   const confirmarDispersion = () => {
     if (pedidoValido.length === 0) {
       alert('No hay productos con cantidad mayor a 0 para dispersar.');
@@ -954,7 +967,15 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
       if (!continuar) return;
     }
 
-    const productosListos = pedidoValido.map((p) => ({
+    const ordenadosPorUbicacion = [...pedidoValido].sort((a, b) =>
+      String(a.ubicacion || 'ZZZ').trim().localeCompare(
+        String(b.ubicacion || 'ZZZ').trim(),
+        'es',
+        { numeric: true, sensitivity: 'base' }
+      )
+    );
+
+    const productosListos = ordenadosPorUbicacion.map((p) => ({
       clave: p.clave,
       desc: p.desc,
       ubicacion: p.ubicacion,
@@ -1656,7 +1677,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                     📍 Dispersión Rápida a Surtidores (Por Iconos de Criterios o Ubicación Matriz)
                   </h3>
                   <p className="text-xs text-slate-400">
-                    1. Selecciona un surtidor a la izquierda · 2. Asigna por icono de surtido o por pasillo/letra a la derecha
+                    1. Elige un surtidor a la izquierda · 2. Asigna a la derecha (no sobreescribe lo ya asignado a otros surtidores)
                   </p>
                 </div>
                 <button
@@ -1838,7 +1859,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                               const prodsUbi = pedidoValido.filter(
                                 (p) => String(p.ubicacion || 'SIN-UBI').trim() === ubi
                               );
-                              const asignadoActual = prodsUbi[0]?.surtidorAsignado || '';
+                              const surtidoresUbi = [
+                                ...new Set(prodsUbi.map((p) => p.surtidorAsignado).filter(Boolean)),
+                              ];
 
                               return (
                                 <button
@@ -1846,7 +1869,7 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                                   type="button"
                                   onClick={() => asignarPorUbicacion(ubi, surtidorActivo)}
                                   className={`px-3 py-2 rounded-lg border text-left transition ${
-                                    asignadoActual
+                                    surtidoresUbi.length > 0
                                       ? 'bg-[#00f0b5]/10 border-[#00f0b5]/50 text-white'
                                       : 'bg-[#0b0f19] border-slate-700 text-slate-300 hover:border-amber-400'
                                   }`}
@@ -1858,7 +1881,9 @@ export default function PedidosAutomaticosModal({ isOpen, onClose, surtidores, f
                                     </span>
                                   </span>
                                   <span className="block text-[10px] text-slate-400">
-                                    {asignadoActual ? `👷 ${asignadoActual}` : 'Sin asignar'}
+                                    {surtidoresUbi.length > 0
+                                      ? `👷 ${surtidoresUbi.join(', ')}`
+                                      : 'Sin asignar'}
                                   </span>
                                 </button>
                               );
